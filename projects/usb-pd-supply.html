@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USB-C PD bench supply (W112) · Paquito Romero Rubio</title>
+<meta name="description" content="A bench supply that negotiates 5 to 20 V from a USB-C charger and adds 5 V, 3.3 V and -12 V rails. STM32C071 and AP33772S.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<p class="back"><a href="../index.html">← Paquito Romero Rubio</a></p>
+
+<main>
+<article>
+
+<h1>USB-C PD bench supply (W112)</h1>
+<p class="lede">A small bench supply for prototyping. It asks a USB-C charger for 5, 9, 12, 15 or 20&nbsp;V and adds fixed 5&nbsp;V, 3.3&nbsp;V and −12&nbsp;V rails.</p>
+
+<table class="spec">
+  <!-- TODO: update the status once it's assembled and tested, e.g. "Working. Tested at 20 V, 3 A." -->
+  <tr><th>Status</th><td>PCB fabricated</td></tr>
+  <tr><th>Dates</th><td>2026</td></tr>
+  <tr><th>Context</th><td>Personal project</td></tr>
+  <tr><th>Tools</th><td>KiCad</td></tr>
+  <tr><th>Main parts</th><td><code>AP33772S</code> <code>STM32C071</code> <code>RT7296F</code> <code>LD39050</code> <code>TPS63700</code> <code>BSC026N08NS5</code></td></tr>
+</table>
+
+<figure>
+  <img src="../img/w112-board.jpg" width="1200" height="900" alt="Bare green PCB labeled W112, USB-C PD Power Supply, 5/9/12/15/20 V, with a voltage-select table and screw-terminal pads; part of a black robot board on the right">
+  <figcaption>Fig. 1. The bare W112 board. On the right, part of one of my robot boards.</figcaption>
+</figure>
+
+<h2>How it works</h2>
+<p>The AP33772S negotiates the voltage with the charger over USB Power Delivery. An STM32C071 reads a four-position DIP switch, requests the selected voltage from the AP33772S over I²C, and only then enables the output through two back-to-back MOSFETs. The board also measures the output current and has an NTC to watch its temperature.</p>
+<p>From the negotiated voltage, a buck converter (RT7296F) makes 5&nbsp;V, an LDO (LD39050) makes 3.3&nbsp;V, and an inverting converter (TPS63700) makes −12&nbsp;V for analog circuits that need a negative rail. The USB data lines have ESD protection (USBLC6), and the MCU is programmed through a Tag-Connect footprint, so no header is needed.</p>
+
+<!-- TODO: add a photo of the assembled board, a scope capture of the output, and what you would change in a second revision. -->
+
+</article>
+</main>
+
+<footer>Last updated October 2026 · <a href="mailto:carlos4562111@gmail.com">Email</a></footer>
+
+</body>
+</html>

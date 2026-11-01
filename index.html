@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paquito Romero Rubio · Hardware design</title>
+<meta name="description" content="Hardware design projects: PCBs, power electronics and embedded firmware. Bionics Engineering student at UPIITA-IPN, Mexico City.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1>Paquito Romero Rubio</h1>
+  <p class="tagline">Hardware design · Bionics Engineering student at UPIITA-IPN, Mexico City</p>
+  <p class="links">
+    <a href="mailto:carlos4562111@gmail.com">Email</a>
+    <a href="https://www.linkedin.com/in/carlos-lerdow214">LinkedIn</a>
+    <a href="https://github.com/CarlosW214">GitHub</a>
+  </p>
+</header>
+
+<main>
+
+<!-- DRAFT: rewrite these two paragraphs in your own words. Your own voice is what makes the site feel like yours. -->
+<p>I'm a Bionics Engineering student at UPIITA-IPN in Mexico City. Most of what I build is electronics: schematics, PCB layout up to six layers, power stages, and the firmware that runs on them, usually on STM32 or ESP32.</p>
+<p>Each project page explains what the board does and why it is designed the way it is. Right now I'm designing the control board of a dip-coating machine in collaboration with CINVESTAV.</p>
+
+<h2>Projects</h2>
+
+<h3>Hardware</h3>
+<ol class="projects">
+  <li>
+    <div class="row">
+      <a class="title" href="projects/dip-coating.html">Dip-coating machine controller</a>
+      <span class="meta">CINVESTAV · 2026 · in progress</span>
+    </div>
+    <p>Control board for the vertical axis of a lab coating machine: encoder-based speed control down to 1&nbsp;cm/min and a 24-bit load cell to detect crashes.</p>
+  </li>
+  <li>
+    <div class="row">
+      <a class="title" href="projects/surgical-lamp.html">Surgical lamp with wireless control and battery backup</a>
+      <span class="meta">UPIITA · 2026</span>
+    </div>
+    <p>Three boards linked over RS-485 drive 30 power LEDs in six dimmable sections. A battery pack takes over during a power cut.</p>
+  </li>
+  <li>
+    <div class="row">
+      <a class="title" href="projects/usb-pd-supply.html">USB-C PD bench supply (W112)</a>
+      <span class="meta">Personal · 2026</span>
+    </div>
+    <p>Asks a USB-C charger for 5 to 20&nbsp;V and adds 5&nbsp;V, 3.3&nbsp;V and −12&nbsp;V rails for prototyping.</p>
+  </li>
+  <li>
+    <div class="row">
+      <a class="title" href="projects/instrumented-insole.html">Instrumented insole and gait viewer</a>
+      <span class="meta">2026</span>
+    </div>
+    <p>An insole with ten contact regions read by an Arduino, and a Python app that shows, records and replays each step.</p>
+  </li>
+  <li>
+    <div class="row">
+      <span class="title">Head-controlled wheelchair</span>
+      <span class="meta">2026</span>
+    </div>
+    <p>An IMU on the user's head (ESP32-C3, MPU6050, Kalman filter) sends speed and turn commands over ESP-NOW. It disarms past 45° of tilt and the chair stops if commands stop arriving for 300&nbsp;ms.</p>
+  </li>
+  <li>
+    <div class="row">
+      <span class="title">Line follower robot</span>
+      <span class="meta">2023 to 2024</span>
+    </div>
+    <!-- TODO: add a page with photos and videos. You have plenty of material for this one. -->
+    <p>Competition robot: control PCB, motor drivers and PID line tracking.</p>
+  </li>
+</ol>
+
+<h3>Signal processing and pattern recognition</h3>
+<ol class="projects">
+  <li>
+    <div class="row">
+      <a class="title" href="projects/voice-commands.html">Voice-command robot car</a>
+      <span class="meta">UPIITA · 2025</span>
+    </div>
+    <p>Recognizes four spoken commands with a neural network written from scratch in NumPy (90&nbsp;% test accuracy) and drives a car over Wi-Fi.</p>
+  </li>
+</ol>
+
+<p class="note">Also from the Pattern Recognition course (fall 2025, team of three):</p>
+<ul class="note">
+  <li>License-plate character recognition with Hu moments and a neural network</li>
+  <li>Spoken digit recognition (0 to 9) with cross-correlation and dynamic time warping</li>
+  <li>Speaker gender classification from dominant frequency and energy</li>
+  <li>Pixel classification with Euclidean, Mahalanobis and cosine distances</li>
+</ul>
+
+</main>
+
+<footer>Last updated October 2026</footer>
+
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice-command robot car · Paquito Romero Rubio</title>
+<meta name="description" content="Spoken-command recognition with FFT features and a neural network written from scratch in NumPy, driving a robot car over Wi-Fi.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<p class="back"><a href="../index.html">← Paquito Romero Rubio</a></p>
+
+<main>
+<article>
+
+<h1>Voice-command robot car</h1>
+<p class="lede">A small car that drives on spoken commands. A neural network written from scratch in NumPy recognizes four Spanish words from the spectrum of a 2-second recording, and the result is sent to the car over Wi-Fi.</p>
+
+<table class="spec">
+  <tr><th>Dates</th><td>December 2025</td></tr>
+  <!-- TODO: say what your part was, e.g. "I wrote the feature extraction and the training code." -->
+  <tr><th>Context</th><td>Pattern Recognition course, UPIITA-IPN. Team of three.</td></tr>
+  <tr><th>Tools</th><td>Python (NumPy, SciPy, PyAudio), Arduino</td></tr>
+  <tr><th>Hardware</th><td><code>Arduino UNO R4 WiFi</code>, gyroscope for heading correction</td></tr>
+</table>
+
+<figure>
+  <img src="../img/voice-car.jpg" width="1000" height="750" alt="The robot car on a tiled floor, with an Arduino UNO R4 WiFi on top showing a pattern on its red LED matrix">
+  <figcaption>Fig. 1. The car during testing. The LED matrix on the Arduino shows the command it received.</figcaption>
+</figure>
+
+<h2>Pipeline</h2>
+<ol>
+  <li>Record 2&nbsp;s from the microphone and low-pass filter it.</li>
+  <li>Trim the silence with an amplitude threshold.</li>
+  <li>Take the magnitude of the FFT, resample it to 250 points and normalize it to its peak.</li>
+  <li>Classify it with a neural network (250 → 120 → 60 → 4, sigmoid activations) trained with backpropagation.</li>
+  <li>Send the predicted command to the car as an HTTP request. The Arduino drives the motors and uses a gyroscope to hold its heading.</li>
+</ol>
+<p>The commands are <i>adelante</i>, <i>atrás</i>, <i>izquierda</i> and <i>derecha</i> (forward, back, left, right). The training set was recorded as WAV files, and every sample was copied several times with added Gaussian noise so the network would tolerate small variations. Training ran for 80,000 epochs.</p>
+
+<h2>Results</h2>
+<figure>
+  <img src="../img/voice-confusion.png" width="797" height="806" alt="Confusion matrix with true command on the vertical axis and predicted command on the horizontal axis; most counts lie on the diagonal, accuracy 90 percent">
+  <figcaption>Fig. 2. Confusion matrix on the test recordings. Rows are the spoken command, columns the prediction. Accuracy: 90&nbsp;%.</figcaption>
+</figure>
+<p>The network reached 90&nbsp;% accuracy on recordings it hadn't seen. Most mistakes were between <i>izquierda</i> and <i>atrás</i>. In live tests the car responded to each command right after the recording, with confidence up to 99.8&nbsp;% for <i>adelante</i>.</p>
+
+<h2>What I would change</h2>
+<ul>
+  <li>The classifier was sensitive to intonation, because it only looks at the spectrum. Time-domain features such as the zero-crossing rate would complement it.</li>
+  <li>Use a softmax output with cross-entropy loss instead of sigmoid outputs with squared error, so the outputs are real class probabilities.</li>
+  <li>Record more samples per word, in different rooms and with different microphones.</li>
+</ul>
+
+</article>
+</main>
+
+<footer>Last updated October 2026 · <a href="mailto:carlos4562111@gmail.com">Email</a></footer>
+
+</body>
+</html>

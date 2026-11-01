@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dip-coating machine controller · Paquito Romero Rubio</title>
+<meta name="description" content="Control board for the vertical axis of a dip-coating machine: STM32G431, DRV8874, 24-bit load cell, CAN-FD. Collaboration with CINVESTAV.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<p class="back"><a href="../index.html">← Paquito Romero Rubio</a></p>
+
+<main>
+<article>
+
+<h1>Dip-coating machine controller</h1>
+<p class="lede">A control board for the vertical axis of a dip-coating machine. The axis lowers a substrate into a solution and pulls it out at a slow, constant speed, and the board has to notice if the substrate or the gripper hits something.</p>
+
+<table class="spec">
+  <tr><th>Status</th><td>In progress: schematic complete, PCB placement under way</td></tr>
+  <tr><th>Dates</th><td>August 2026 to present</td></tr>
+  <tr><th>Context</th><td>Collaboration with CINVESTAV</td></tr>
+  <tr><th>Tools</th><td>KiCad</td></tr>
+  <tr><th>Main parts</th><td><code>STM32G431</code> <code>DRV8874</code> <code>ADS1220</code> <code>TCAN3413</code> <code>LMR51430</code> <code>LD39050</code></td></tr>
+</table>
+
+<h2>Requirements</h2>
+<ul>
+  <li>Speed from 1 to 15&nbsp;cm/min, with 0.05 to 125&nbsp;mm/s as a stretch goal</li>
+  <li>Speed ripple below 1&nbsp;% RMS</li>
+  <li>Repeatable from one run to the next</li>
+  <li>Detect a crash of the substrate or the gripper</li>
+</ul>
+
+<h2>How it works</h2>
+<p>The axis is driven by a 12&nbsp;V brushed gearmotor with a quadrature encoder. A DRV8874 H-bridge drives the motor and the STM32G431 closes the position and speed loops. The encoder signals pass through an RC filter and a Schmitt-trigger buffer (74LVC1G17) before a 32-bit timer decodes them.</p>
+<p>A load cell on the gripper is read by an ADS1220, a 24-bit ADC with ratiometric 5&nbsp;V excitation, so the firmware can detect a sudden change in force. There is also a connector for an HX711 module as a fallback.</p>
+<p>A Raspberry Pi 5 with a touchscreen stores the coating recipes and talks to the board over UART. The board also has USB-C for a PC, a CAN-FD transceiver reserved for a future FOC motor driver, limit switches, buttons, a rotary knob and a time-of-flight distance sensor.</p>
+
+<h2>Power</h2>
+<p>12&nbsp;V comes in through an XT60 connector and feeds the H-bridge directly. A buck converter (LMR51430) makes 5&nbsp;V and an LDO (LD39050) makes 3.3&nbsp;V. The MCU's analog supply and the ADC's analog supply each get their own ferrite-filtered rail, to keep motor noise out of the measurements.</p>
+
+<p class="note">Schematics and layout aren't published while the project is in progress.</p>
+<!-- Before publishing anything else about this project (photos, schematics, even this text), check with your CINVESTAV supervisor. -->
+
+</article>
+</main>
+
+<footer>Last updated October 2026 · <a href="mailto:carlos4562111@gmail.com">Email</a></footer>
+
+</body>
+</html>
