@@ -3,99 +3,264 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paquito Romero Rubio · Hardware design</title>
-<meta name="description" content="Hardware design projects: PCBs, power electronics and embedded firmware. Bionics Engineering student at UPIITA-IPN, Mexico City.">
+<title>Carlos Lerdo · Bionics Engineering Student</title>
+<meta name="description" content="Bionics engineering student focused on hardware design: PCBs, embedded systems and the firmware that runs on them. Interested in medical devices.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header>
-  <h1>Paquito Romero Rubio</h1>
-  <p class="tagline">Hardware design · Bionics Engineering student at UPIITA-IPN, Mexico City</p>
-  <p class="links">
-    <a href="mailto:carlos4562111@gmail.com">Email</a>
-    <a href="https://www.linkedin.com/in/carlos-lerdow214">LinkedIn</a>
-    <a href="https://github.com/CarlosW214">GitHub</a>
-  </p>
+<!-- =================================================================
+     PARTE SUPERIOR con la foto difuminada de fondo (img/hero-bg.jpg).
+     Incluye encabezado, presentación y perfil; se desvanece antes de Projects.
+     ================================================================= -->
+<div class="intro" id="top">
+
+<!-- =================================================================
+     ENCABEZADO: nombre corto (marca) y menú
+     ================================================================= -->
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="#projects">Projects</a>
+      <a href="#more">Boards</a>
+      <a href="#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
 </header>
 
-<main>
+<div class="wrap">
 
-<!-- DRAFT: rewrite these two paragraphs in your own words. Your own voice is what makes the site feel like yours. -->
-<p>I'm a Bionics Engineering student at UPIITA-IPN in Mexico City. Most of what I build is electronics: schematics, PCB layout up to six layers, power stages, and the firmware that runs on them, usually on STM32 or ESP32.</p>
-<p>Each project page explains what the board does and why it is designed the way it is. Right now I'm designing the control board of a dip-coating machine in collaboration with CINVESTAV.</p>
+<!-- =================================================================
+     PRESENTACIÓN: nombre, subtítulo, 2–3 frases tuyas
+     ================================================================= -->
+<section class="hero">
+  <h1>Carlos Lerdo</h1>
+  <p class="subtitle">| Bionics Engineering Student</p>
+  <p>I'm a Bionics Engineering student at UPIITA-IPN, focused on hardware design: PCBs, embedded systems and the firmware that runs on them. I'm especially interested in medical devices, and I'm looking for an internship.</p>
+  <p class="actions">
+    <a class="primary" href="#projects">Explore projects</a>
+    <a href="#contact">Contact</a>
+  </p>
+</section>
 
-<h2>Projects</h2>
+<!-- =================================================================
+     PERFIL: tarjeta con filas. Cada fila es un <div class="row">.
+     <b> = parte principal (negrita), <span class="sub"> = parte gris.
+     El punto "·" entre las dos lo pone el CSS solo; no lo escribas.
+     ================================================================= -->
+<section class="profile" id="profile">
+  <div class="card-head"><span class="label">Profile</span></div>
+  <dl>
+    <div class="row"><dt>Discipline</dt> <dd><b>Hardware design</b> <span class="sub">Embedded systems</span></dd></div>
+    <div class="row"><dt>Training</dt>   <dd><b>Bionics Engineering</b> <span class="sub">UPIITA-IPN, 8th semester</span></dd></div>
+    <div class="row"><dt>Focus</dt>      <dd><b>Embedded hardware</b> <span class="sub">STM32, ESP32, C, Python</span></dd></div>
+    <div class="row"><dt>Languages</dt>  <dd><b>Spanish (native), English C1</b> <span class="sub">Mandarin HSK 2</span></dd></div>
+    <!-- El correo se muestra con [at] para que los bots no lo lean.
+         El botón arma el correo real con data-user + data-domain. -->
+    <div class="row"><dt>Email</dt>
+      <dd><span class="mono">carlos4562111 [at] gmail (dot) com</span>
+        <button class="btn" type="button" data-user="carlos4562111" data-domain="gmail.com">Copy</button></dd></div>
+    <div class="row"><dt>GitHub</dt>
+      <dd><span class="mono">@CarlosW214</span>
+        <a class="btn" href="https://github.com/CarlosW214">Open ↗</a></dd></div>
+  </dl>
+</section>
 
-<h3>Hardware</h3>
-<ol class="projects">
-  <li>
-    <div class="row">
-      <a class="title" href="projects/dip-coating.html">Dip-coating machine controller</a>
-      <span class="meta">CINVESTAV · 2026 · in progress</span>
-    </div>
-    <p>Control board for the vertical axis of a lab coating machine: encoder-based speed control down to 1&nbsp;cm/min and a 24-bit load cell to detect crashes.</p>
-  </li>
-  <li>
-    <div class="row">
-      <a class="title" href="projects/surgical-lamp.html">Surgical lamp with wireless control and battery backup</a>
-      <span class="meta">UPIITA · 2026</span>
-    </div>
-    <p>Three boards linked over RS-485 drive 30 power LEDs in six dimmable sections. A battery pack takes over during a power cut.</p>
-  </li>
-  <li>
-    <div class="row">
-      <a class="title" href="projects/usb-pd-supply.html">USB-C PD bench supply (W112)</a>
-      <span class="meta">Personal · 2026</span>
-    </div>
-    <p>Asks a USB-C charger for 5 to 20&nbsp;V and adds 5&nbsp;V, 3.3&nbsp;V and −12&nbsp;V rails for prototyping.</p>
-  </li>
-  <li>
-    <div class="row">
-      <a class="title" href="projects/instrumented-insole.html">Instrumented insole and gait viewer</a>
-      <span class="meta">2026</span>
-    </div>
-    <p>An insole with ten contact regions read by an Arduino, and a Python app that shows, records and replays each step.</p>
-  </li>
-  <li>
-    <div class="row">
-      <span class="title">Head-controlled wheelchair</span>
-      <span class="meta">2026</span>
-    </div>
-    <p>An IMU on the user's head (ESP32-C3, MPU6050, Kalman filter) sends speed and turn commands over ESP-NOW. It disarms past 45° of tilt and the chair stops if commands stop arriving for 300&nbsp;ms.</p>
-  </li>
-  <li>
-    <div class="row">
-      <span class="title">Line follower robot</span>
-      <span class="meta">2023 to 2024</span>
-    </div>
-    <!-- TODO: add a page with photos and videos. You have plenty of material for this one. -->
-    <p>Competition robot: control PCB, motor drivers and PID line tracking.</p>
-  </li>
-</ol>
+</div>
+</div><!-- /intro -->
 
-<h3>Signal processing and pattern recognition</h3>
-<ol class="projects">
-  <li>
-    <div class="row">
-      <a class="title" href="projects/voice-commands.html">Voice-command robot car</a>
-      <span class="meta">UPIITA · 2025</span>
-    </div>
-    <p>Recognizes four spoken commands with a neural network written from scratch in NumPy (90&nbsp;% test accuracy) and drives a car over Wi-Fi.</p>
-  </li>
-</ol>
+<main class="wrap">
 
-<p class="note">Also from the Pattern Recognition course (fall 2025, team of three):</p>
-<ul class="note">
-  <li>License-plate character recognition with Hu moments and a neural network</li>
-  <li>Spoken digit recognition (0 to 9) with cross-correlation and dynamic time warping</li>
-  <li>Speaker gender classification from dominant frequency and energy</li>
-  <li>Pixel classification with Euclidean, Mahalanobis and cosine distances</li>
+<!-- =================================================================
+     PROYECTOS: índice a la izquierda + fichas a la derecha.
+     Para agregar un proyecto:
+       1. Copia una línea <li> del índice y cambia href="#id".
+       2. Copia una ficha <article> completa y pon el mismo id.
+       3. Sube el número del contador (<span class="count">).
+       4. Copia projects/_template.html como projects/id.html.
+     ================================================================= -->
+<div class="section-head">
+  <h2 id="projects">Projects</h2>
+  <p>Boards I designed, built and brought up, and the code that runs on them.</p>
+</div>
+
+<div class="projects-layout">
+
+  <nav class="index" aria-label="Project index">
+    <div class="card-head"><span class="label">Index</span><span class="label count">3</span></div>
+    <ol>
+      <li><a href="#lamp"><strong>Surgical lamp</strong><span>3 PCBs, RS-485, Wi-Fi, battery backup</span></a></li>
+      <li><a href="#line-follower"><strong>Line follower</strong><span>4-layer STM32F446 robot board</span></a></li>
+      <li><a href="#voice"><strong>Voice-command car</strong><span>FFT + neural net from scratch</span></a></li>
+      <li class="more-link"><a href="#more"><strong>More boards ↓</strong><span>5 smaller designs</span></a></li>
+    </ol>
+  </nav>
+
+  <div class="project-list">
+
+    <!-- ---------- FICHA DE PROYECTO (copia este bloque completo para agregar otro) ---------- -->
+    <article class="project" id="lamp">
+      <header><h3>Surgical lamp</h3><span class="badge">Finished</span></header>
+      <div class="body">
+        <img src="img/lamp-card.jpg" width="1280" height="720" alt="Render of the two-head surgical lamp seen from below, with the LEDs lit.">
+        <div>
+          <h4>Two-head LED surgical lamp with wireless control and battery backup</h4>
+          <p>Three boards I designed: an ESP32-S3 hub and two STM32C071 lamp heads on an RS-485 bus. Each head drives 15 × 3 W LEDs in three dimmable sections with constant-current drivers, a Li-ion pack takes over during power cuts, and both the hub and the heads can be updated over Wi-Fi.</p>
+          <dl class="stack"><dt>Stack</dt><dd>KiCad, STM32C071, ESP32-S3, RS-485, LTspice, SolidWorks</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/lamp.html">Details →</a>
+            <!-- <a class="btn" href="REPO-URL">GitHub ↗</a> -->
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="line-follower">
+      <header><h3>Line follower</h3><span class="badge">Personal</span></header>
+      <div class="body">
+        <img src="img/line-pcb.jpg" width="1160" height="708" alt="3D render of the W346 line-follower controller board.">
+        <div>
+          <h4>Custom controller board for a competition line-follower robot</h4>
+          <p>A 4-layer board that is also the robot's chassis: STM32F446, drivers for the two wheels and the suction fan, a separate low-noise analog rail for the line sensors, an IMU and USB-C. I designed, assembled and programmed it, and tuned the PID line tracking on the track.</p>
+          <dl class="stack"><dt>Stack</dt><dd>KiCad, STM32F446, C, TB6612FNG, DRV8871</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/line-follower.html">Details →</a>
+            <!-- <a class="btn" href="REPO-URL">GitHub ↗</a> -->
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="voice">
+      <header><h3>Voice-command car</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/voice-car.jpg" width="1000" height="750" alt="Small car with an Arduino UNO R4 WiFi and a motor-driver board.">
+        <div>
+          <h4>Spoken-command recognizer driving a car over Wi-Fi</h4>
+          <p>FFT features and a neural network written from scratch in NumPy recognise four spoken commands and send them over HTTP to an Arduino car that keeps its heading with a gyroscope. 90 % accuracy on recordings held out from training.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, Arduino UNO R4 WiFi, MPU6050</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/voice.html">Details →</a>
+            <!-- <a class="btn" href="REPO-URL">GitHub ↗</a> -->
+          </p>
+        </div>
+      </div>
+    </article>
+
+  </div>
+</div>
+
+<!-- =================================================================
+     MÁS PLACAS: fichas pequeñas sin página propia.
+     Para agregar una: copia un <article class="board"> completo.
+     ================================================================= -->
+<div class="section-head">
+  <h2 id="more">More boards</h2>
+  <p>Smaller designs from my workbench, all drawn and laid out in KiCad.</p>
+</div>
+
+<div class="boards">
+
+  <article class="board">
+    <img src="img/board-w112.jpg" width="1000" height="625" loading="lazy" alt="3D render of the W112 USB-C power-delivery supply board.">
+    <div class="board-body">
+      <h3>USB-C PD bench supply <span class="code">W112</span></h3>
+      <p>Turns any USB-C charger into a small lab supply. An AP33772 sink controller asks the charger for 5, 9, 12, 15 or 20 V (picked with a DIP switch) and passes it to the output through MOSFETs with TVS protection. A buck, an LDO and an inverting converter add 5 V, 3.3 V and −12 V rails for op-amp circuits.</p>
+      <ul class="chips"><li>4-layer</li><li>AP33772</li><li>STM32C071</li><li>RT7296F</li><li>TPS63700</li></ul>
+    </div>
+  </article>
+
+  <article class="board">
+    <img src="img/board-w410.jpg" width="1000" height="625" loading="lazy" alt="3D render of the W410 ESP32-C3 board with a red LED bar and e-ink connector.">
+    <div class="board-body">
+      <h3>ESP32-C3 e-ink board <span class="code">W410</span></h3>
+      <p>Battery-powered board built around the bare ESP32-C3 chip: external SPI flash, a PCB trace antenna (TI AN043 design), Li-ion charging from USB-C and a high-efficiency buck. It drives an e-ink display and a 12-LED bar through an MCP23017 I/O expander and transistor drivers.</p>
+      <ul class="chips"><li>4-layer</li><li>ESP32-C3</li><li>BQ24040</li><li>TPS62082</li><li>MCP23017</li></ul>
+    </div>
+  </article>
+
+  <article class="board">
+    <img src="img/board-w446.jpg" width="1000" height="625" loading="lazy" alt="3D render of the W446 line-sensor bar seen from below, with sixteen reflective sensors along the front edge.">
+    <div class="board-body">
+      <h3>16-channel line-sensor bar <span class="code">W446</span></h3>
+      <p>Sensor bar for the line follower. Sixteen QRE1113 reflective sensors are read through a CD74HC4067 analog multiplexer, so one ADC pin scans the whole array, and sixteen addressable LEDs show what each sensor sees. The frame shape bolts to the chassis ahead of the wheels.</p>
+      <ul class="chips"><li>2-layer</li><li>QRE1113 ×16</li><li>CD74HC4067</li><li>SK6805 ×16</li></ul>
+    </div>
+  </article>
+
+  <article class="board">
+    <img src="img/board-w620.jpg" width="1000" height="625" loading="lazy" alt="3D render of the W620-G3 instrumentation amplifier module.">
+    <div class="board-body">
+      <h3>Instrumentation amplifier module <span class="code">W620-G3</span></h3>
+      <p>A 19 × 19 mm plug-in module with the classic three-op-amp instrumentation amplifier, built with low-noise OPA1612 dual op-amps. A single resistor sets the gain; one version uses a trimmer instead. Meant to drop into biosignal front-ends.</p>
+      <ul class="chips"><li>4-layer</li><li>19 × 19 mm</li><li>OPA1612</li></ul>
+    </div>
+  </article>
+
+  <article class="board">
+    <img src="img/board-heater.jpg" width="1000" height="625" loading="lazy" alt="3D render of the blanket-warmer controller board with an XT60 input and screw terminals.">
+    <div class="board-body">
+      <h3>Blanket-warmer controller <span class="code">BIO-41</span></h3>
+      <p>Controller for a forced-air blanket warmer (Bioinstrumentation V team project). An STM32F103 reads three NTC thermistors, switches the heater with a logic-level MOSFET and drives the fan, with an OLED display and start/stop buttons. Power comes in through an XT60 and a synchronous buck.</p>
+      <ul class="chips"><li>4-layer</li><li>STM32F103</li><li>NTC ×3</li><li>AOD4184A</li><li>TB6612FNG</li></ul>
+    </div>
+  </article>
+
+</div>
+
+<!-- =================================================================
+     CONTACTO
+     ================================================================= -->
+<h2 id="contact">Contact</h2>
+<ul class="contact">
+  <li>email: carlos4562111 [at] gmail (dot) com
+    <button class="btn" type="button" data-user="carlos4562111" data-domain="gmail.com">Copy</button></li>
+  <li>linkedin: <a href="https://www.linkedin.com/in/carlos-lerdow214">carlos-lerdow214 ↗</a></li>
+  <li>github: <a href="https://github.com/CarlosW214">@CarlosW214 ↗</a></li>
+  <li><a href="#top">Back to top ↑</a></li>
 </ul>
 
 </main>
 
-<footer>Last updated October 2026</footer>
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+<!-- =================================================================
+     JAVASCRIPT (no necesitas tocarlo)
+     1. Botón "Copy" del correo.
+     2. Resalta en el índice el proyecto que está en pantalla.
+     ================================================================= -->
+<script>
+document.querySelectorAll('button[data-user]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var email = btn.dataset.user + '@' + btn.dataset.domain;
+    var done = function () {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+    };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(email).then(done, function () { prompt('Email:', email); });
+    } else {
+      prompt('Email:', email);
+    }
+  });
+});
+
+var indexLinks = document.querySelectorAll('.index a');
+var spy = new IntersectionObserver(function (entries) {
+  entries.forEach(function (e) {
+    if (!e.isIntersecting) return;
+    indexLinks.forEach(function (a) {
+      a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id);
+    });
+  });
+}, { rootMargin: '-35% 0px -60% 0px' });
+document.querySelectorAll('.project').forEach(function (p) { spy.observe(p); });
+</script>
 
 </body>
 </html>

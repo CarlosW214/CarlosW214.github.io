@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line follower · Carlos Lerdo</title>
+<meta name="description" content="Custom 4-layer STM32F446 controller board for a competition line-follower robot with a suction fan.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Line follower (W346)</h1>
+  <p class="tagline">My own controller board for a competition line-follower robot with a suction fan.</p>
+  <p class="meta"><span class="badge">Personal</span> 2026 · Stack: KiCad, STM32F446, C, TB6612FNG, DRV8871, LSM9DS1</p>
+
+  <figure>
+    <img src="../img/line-pcb.jpg" width="1160" height="708" alt="3D render of the W346 line-follower board: STM32F446 on the left, motor drivers in the middle, power stage on the right and a round cut-out for the suction fan.">
+    <figcaption>W346 controller board (KiCad 3D view).</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>4-layer</b><span>PCB, designed in KiCad</span></li>
+    <li><b>STM32F446</b><span>Cortex-M4F, up to 180 MHz</span></li>
+    <li><b>3 motors</b><span>2 wheels + suction fan</span></li>
+    <li><b>PID</b><span>line tracking, tuned on track</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>A line follower has to read a sensor array, work out where the line is and correct the two wheel speeds hundreds of times per second. Fast robots also use a small fan that sucks the robot onto the track for more grip in curves. W346 is the controller board I designed for my robot: the board itself is the chassis plate, with mounting holes for the motors and a round cut-out in the centre for the suction fan.</p>
+
+  <h2>My part</h2>
+  <p>Personal project. I drew the schematic and the 4-layer layout in KiCad, assembled and brought up the board, and wrote the firmware, including tuning the PID controller on the track.</p>
+
+  <h2>Hardware</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>MCU</th><td>STM32F446RE with external crystal; SWD header, BOOT switch and reset button.</td></tr>
+      <tr><th>Drive motors</th><td>TB6612FNG dual H-bridge for the two gear motors.</td></tr>
+      <tr><th>Suction fan</th><td>DRV8871 brushed-motor driver on its own connector.</td></tr>
+      <tr><th>Sensing</th><td>Connectors for the line-sensor array, read by the ADC from a separate low-noise 3.3 V analog rail (LD39050 LDO + ferrite bead); LSM9DS1 9-axis IMU.</td></tr>
+      <tr><th>Power</th><td>RT7296F synchronous buck from the battery, LDOs for the digital and analog 3.3 V rails, 5 V regulator, P-MOSFET reverse-polarity protection.</td></tr>
+      <tr><th>Interface</th><td>USB-C with USBLC6 ESD protection, 4-position DIP switch to select modes, start-module input for competition starts, buzzer and status LEDs, I²C header.</td></tr>
+    </table>
+  </div>
+
+  <h2>Design notes</h2>
+  <ul>
+    <li><b>Separate analog supply.</b> The sensor array and the ADC get their own filtered 3.3 V rail, so motor noise on the digital supply does not show up in the line readings.</li>
+    <li><b>Four layers.</b> The inner layers are a solid ground plane and a 3.3 V plane, which gives short return paths for the motor currents and a clean reference under the MCU and sensor traces.</li>
+    <li><b>Board as chassis.</b> The outline follows the mechanical design, with motor mounting holes and a central opening for the fan.</li>
+    <li><b>Protection.</b> Reverse-battery protection on the input and ESD protection on USB, since the battery and the cable are connected and disconnected all the time.</li>
+  </ul>
+
+  <h2>Images</h2>
+  <div class="gallery">
+    <figure>
+      <img src="../img/line-pcb-top.jpg" width="1003" height="639" alt="Top view of the W346 PCB render with the board name on the silkscreen.">
+      <figcaption>Top view of the layout.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/line-board-photo.jpg" width="1200" height="1152" alt="Close-up of the assembled black PCB: buck converter inductor, capacitors and connectors.">
+      <figcaption>Assembled board: power stage close-up.</figcaption>
+    </figure>
+  </div>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,89 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[sfdefault,book]{FiraSans}
+\usepackage[scale=0.88]{FiraMono}
+\usepackage[T1]{fontenc}
+\usepackage{fontawesome5}
+\usetikzlibrary{positioning,fit,calc,arrows.meta,backgrounds}
+\AtBeginDocument{\hyphenpenalty=10000 \exhyphenpenalty=10000}
+
+\definecolor{ink}{HTML}{46425E}
+\definecolor{muted}{HTML}{6F6A85}
+\definecolor{teal}{HTML}{15788C}
+\definecolor{coral}{HTML}{FF6973}
+\definecolor{peach}{HTML}{FFB0A3}
+\definecolor{card}{HTML}{FFFAF0}
+\definecolor{tealsoft}{HTML}{E3F6F4}
+\definecolor{coralsoft}{HTML}{FFE9E6}
+\definecolor{lilac}{HTML}{ECEAF4}
+
+\tikzset{
+  >={Stealth[length=5pt,width=4pt]},
+  every node/.style={text=ink, font=\footnotesize},
+  blk/.style={draw=ink!70, line width=0.7pt, rounded corners=3pt, fill=white, align=center,
+              minimum height=1.3cm, inner sep=4pt, text width=#1},
+  blk/.default=2.45cm,
+  key/.style={blk=#1, draw=teal, fill=tealsoft},
+  key/.default=2.45cm,
+  hw/.style={blk=#1, draw=coral, fill=coralsoft},
+  hw/.default=2.45cm,
+  lane/.style={draw=peach, line width=1pt, rounded corners=6pt, fill=card, inner sep=8pt},
+  lanetitle/.style={font=\scriptsize\bfseries\ttfamily, text=muted, anchor=south west, inner sep=2pt},
+  flow/.style={draw=ink!75, line width=0.9pt, ->},
+  net/.style={draw=teal, line width=1.3pt, double=card, double distance=1.2pt, ->},
+  wts/.style={draw=coral, line width=1.1pt, dashed, ->},
+  s/.style={font=\scriptsize, text=muted},
+}
+\newcommand{\btitle}[2]{{\bfseries #1}\\[-1pt]{\scriptsize\color{muted}#2}}
+
+\begin{document}
+\begin{tikzpicture}[node distance=0.55cm]
+
+% ---------------- lane 1: training (offline) ----------------
+\node[blk] (ds) at (1.4, 0) {\btitle{\faMicrophone\ Dataset}{$\sim$155 WAV files,\\4 commands}};
+\node[blk, right=of ds] (fx1) {\btitle{Features}{trim silence, |FFT|,\\250 bins, normalise}};
+\node[blk, right=of fx1] (aug) {\btitle{Augmentation}{15 copies each,\\Gaussian noise}};
+\node[key=2.6cm, right=of aug] (train) {\btitle{Backpropagation}{written in NumPy,\\MSE, 80k epochs}};
+\node[blk=2.45cm, right=of train] (eval) {\btitle{Evaluation}{30 held-out clips\\27 correct (90 \%)}};
+\draw[flow] (ds) -- (fx1);
+\draw[flow] (fx1) -- (aug);
+\draw[flow] (aug) -- (train);
+\draw[flow] (train) -- (eval);
+\begin{scope}[on background layer]
+  \node[lane, fit=(ds)(eval)] (L1) {};
+\end{scope}
+\node[lanetitle] at (L1.north west) {1 \,$\cdot$\, TRAINING (OFFLINE, PYTHON)};
+
+% ---------------- lane 2: live recognition on the PC ----------------
+\node[blk] (mic) at (1.4,-2.95) {\btitle{\faMicrophone\ Record}{2 s, triggered\\by space bar}};
+\node[blk, right=of mic] (lpf) {\btitle{Low-pass}{Butterworth,\\8 kHz cut-off}};
+\node[blk, right=of lpf] (fx2) {\btitle{Features}{same as training:\\250-bin spectrum}};
+\node[key=2.6cm, right=of fx2] (mlp) {\btitle{MLP}{250 $\to$ 120 $\to$ 60 $\to$ 4\\sigmoid, argmax}};
+\node[blk=2.45cm, right=of mlp] (http) {\btitle{HTTP GET}{\ttfamily /set?num=N}};
+\draw[flow] (mic) -- (lpf);
+\draw[flow] (lpf) -- (fx2);
+\draw[flow] (fx2) -- (mlp);
+\draw[flow] (mlp) -- node[above, s] {cmd} (http);
+\begin{scope}[on background layer]
+  \node[lane, fit=(mic)(http)] (L2) {};
+\end{scope}
+\node[lanetitle] at (L2.north west) {2 \,$\cdot$\, LIVE RECOGNITION (PC)};
+\draw[wts] (train.south) -- node[right, s, text=coral] {trained weights} (mlp.north);
+
+% ---------------- lane 3: the car ----------------
+\node[hw] (srv) at (http |- 0,-5.7) {\btitle{\faWifi\ Web server}{Arduino UNO R4 WiFi}};
+\node[blk=2.6cm, left=of srv] (ctl) {\btitle{Heading control}{MPU6050 yaw, PID\\to 0°, ±90° or 180°}};
+\node[hw, left=of ctl] (drv) {\btitle{TB6612FNG}{dual H-bridge}};
+\node[hw, left=of drv] (mot) {\btitle{2 DC motors}{differential drive}};
+\node[blk, left=of mot] (mtx) {\btitle{LED matrix}{shows the\\received command}};
+\draw[flow] (srv) -- (ctl);
+\draw[flow] (ctl) -- node[above, s] {PWM} (drv);
+\draw[flow] (drv) -- (mot);
+\draw[flow] (srv.south) -- ++(0,-0.35) -| (mtx.south);
+\begin{scope}[on background layer]
+  \node[lane, fit=(mtx)(srv), inner ysep=12pt] (L3) {};
+\end{scope}
+\node[lanetitle] at (L3.north west) {3 \,$\cdot$\, CAR};
+\draw[net] (http.south) -- node[right, s, text=teal, align=left] {Wi-Fi} (srv.north);
+
+\end{tikzpicture}
+\end{document}

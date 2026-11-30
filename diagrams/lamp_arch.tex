@@ -1,0 +1,122 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[sfdefault,book]{FiraSans}
+\usepackage[scale=0.88]{FiraMono}
+\usepackage[T1]{fontenc}
+\usepackage{fontawesome5}
+\usetikzlibrary{positioning,fit,calc,arrows.meta,backgrounds}
+\AtBeginDocument{\hyphenpenalty=10000 \exhyphenpenalty=10000}
+
+\definecolor{ink}{HTML}{46425E}
+\definecolor{muted}{HTML}{6F6A85}
+\definecolor{teal}{HTML}{15788C}
+\definecolor{coral}{HTML}{FF6973}
+\definecolor{peach}{HTML}{FFB0A3}
+\definecolor{card}{HTML}{FFFAF0}
+\definecolor{tealsoft}{HTML}{E3F6F4}
+\definecolor{coralsoft}{HTML}{FFE9E6}
+\definecolor{amber}{HTML}{FFD27A}
+
+\tikzset{
+  >={Stealth[length=5pt,width=4pt]},
+  every node/.style={text=ink, font=\footnotesize},
+  blk/.style={draw=ink!70, line width=0.7pt, rounded corners=3pt, fill=white, align=center,
+              minimum height=1.05cm, inner sep=4pt, text width=#1},
+  blk/.default=2.4cm,
+  pwrblk/.style={blk=#1, draw=coral, fill=coralsoft},
+  pwrblk/.default=2.4cm,
+  busblk/.style={blk=#1, draw=teal, fill=tealsoft},
+  busblk/.default=2.4cm,
+  board/.style={draw=peach, line width=1pt, rounded corners=6pt, fill=card, inner sep=9pt},
+  boardtitle/.style={font=\scriptsize\bfseries\ttfamily, text=muted, anchor=south west, inner sep=2pt},
+  pwr/.style={draw=coral, line width=1.8pt, ->},
+  bus/.style={draw=teal, line width=1.3pt, double=card, double distance=1.2pt, ->},
+  sig/.style={draw=ink!75, line width=0.7pt, ->},
+  gap/.style={preaction={draw=white, line width=6pt, -}},
+  vlabel/.style={font=\scriptsize\ttfamily, text=#1, fill=white, inner sep=1.5pt},
+  vlabel/.default=coral,
+  s/.style={font=\scriptsize, text=muted},
+}
+
+\newcommand{\btitle}[2]{{\bfseries #1}\\[-1pt]{\scriptsize\color{muted}#2}}
+
+% one LED string: 5 LED symbols in series, starting at point #1
+\newcommand{\ledstring}[1]{%
+  \draw[ink!55, line width=0.6pt] #1 -- ++(2.1,0);
+  \foreach \k in {0,...,4} {
+    \coordinate (L) at ($#1+(\k*0.42+0.2,0)$);
+    \filldraw[fill=amber, draw=ink!85, line width=0.5pt, line join=round]
+      ($(L)+(-0.09,0.11)$) -- ($(L)+(0.08,0)$) -- ($(L)+(-0.09,-0.11)$) -- cycle;
+    \draw[ink!85, line width=0.8pt] ($(L)+(0.09,0.11)$) -- ($(L)+(0.09,-0.11)$);
+  }
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------- sources and boost ----------------
+\node[pwrblk=2.5cm] (mains) at (1.35, 1.1) {\btitle{Power supply}{$\geq$ 15 V DC}};
+\node[pwrblk=2.5cm] (batt)  at (1.35,-0.4) {\btitle{3S Li-ion pack}{9.0 -- 12.6 V}};
+\coordinate (or) at (4.05, 0.35);
+\node[pwrblk=2.2cm] (boost) at (5.95, 0.35) {\btitle{Boost module}{600 W, set to 30 V}};
+\foreach \src/\y/\dd in {mains/1.1/D1, batt/-0.4/D2} {
+  \draw[coral, line width=1.8pt] (\src.east) -- (3.05,\y);
+  \fill[coral] (3.05,\y-0.17) -- (3.05,\y+0.17) -- (3.35,\y) -- cycle;
+  \draw[coral, line width=1.8pt] (3.37,\y-0.18) -- (3.37,\y+0.18);
+  \draw[coral, line width=1.8pt] (3.37,\y) -| (or);
+  \node[font=\scriptsize\ttfamily, text=coral] at (3.22,\y+0.34) {\dd};
+}
+\fill[coral] (or) circle (2.4pt);
+\draw[pwr] (or) -- (boost.west);
+\node[s, align=center] at (5.95,-0.75) {OR-ing before the boost:\\the battery backs up its input};
+
+% ---------------- central board ----------------
+\node[pwrblk=2.25cm] (ls)  at (9.55, 0.35) {\btitle{Load switch}{high-side P-MOSFET,\\soft start}};
+\node[blk=2.45cm]    (esp) at (12.8, 0.35) {\btitle{ESP32-S3 \faWifi}{web UI $\cdot$ OTA $\cdot$ USB-C\\bus and battery\\voltage sensing}};
+\node[busblk=2.2cm]  (rs)  at (16.05, 0.35) {\btitle{RS-485 master}{MAX3485, SM712 ESD,\\fail-safe bias}};
+\begin{scope}[on background layer]
+  \node[board, fit=(ls)(esp)(rs), inner ysep=12pt] (central) {};
+\end{scope}
+\node[boardtitle] at (central.north west) {CENTRAL BOARD};
+\draw[pwr] (boost.east) -- (ls.west);
+\draw[sig] (esp.west) -- node[below, s] {EN} (ls.east);
+\draw[sig, <->] (esp.east) -- node[below, s] {UART} (rs.west);
+
+% ---------------- lamp heads ----------------
+\foreach \i/\ox in {1/0.0, 2/9.25} {
+  \node[pwrblk=2.0cm] (d\i) at (\ox+1.4,-4.05) {\btitle{3 $\times$ AL8860}{constant-current\\buck drivers}};
+  \ledstring{(\ox+0.35,-5.25)}
+  \ledstring{(\ox+0.35,-5.65)}
+  \ledstring{(\ox+0.35,-6.05)}
+  \node[blk=1.85cm, minimum height=2.65cm] (m\i) at (\ox+4.35,-4.85) {\btitle{STM32C071}{owns the state\\machine \& PWM\\[3pt]8 KB bootloader}};
+  \node[busblk=2.15cm] (x\i)  at (\ox+6.95,-4.05) {\btitle{RS-485}{MAX3485, 120 $\Omega$}};
+  \node[blk=2.15cm]    (ui\i) at (\ox+6.95,-5.65) {\btitle{Local controls}{buttons, knob, fan}};
+  \draw[sig] (x\i.west) -- (m\i.east |- x\i);
+  \draw[sig] (ui\i.west) -- (m\i.east |- ui\i);
+  \draw[sig] (m\i.west |- d\i) -- node[above, s] {PWM} (d\i.east);
+  \draw[coral, line width=1.1pt, ->] (d\i.south) -- (\ox+1.4,-5.08);
+  \node[s] at (\ox+1.4,-6.45) {15 $\times$ 3 W LEDs (3 $\times$ 5)};
+  \coordinate (c\i) at (\ox+0.2,-6.6);
+  \begin{scope}[on background layer]
+    \node[board, fit={(x\i)(ui\i)(m\i)(d\i)(c\i)}, inner ysep=10pt] (h\i) {};
+  \end{scope}
+  \node[boardtitle] at (h\i.north west) {LAMP HEAD \i};
+}
+\node[s, anchor=north east] at ($(h2.south east)+(0,-0.05)$) {both heads use the same gerbers; a solder jumper sets the bus address};
+
+% ---------------- inter-board cables ----------------
+\draw[pwr] (ls.south) -- (ls.south |- 0,-1.75) coordinate (pj) -| (d1.north);
+\draw[pwr] (pj) -| (d2.north);
+\node[vlabel, anchor=south west] at ($(pj)+(0.12,0.05)$) {30 V};
+\draw[bus, gap] (rs.south) -- (rs.south |- 0,-2.25) coordinate (bj) -| (x1.north);
+\draw[bus] (bj) -| (x2.north);
+\node[vlabel=teal, anchor=south east] at ($(bj)+(-0.15,0.05)$) {A/B, AC\_OK, NRST};
+
+% ---------------- legend ----------------
+\begin{scope}[shift={(0.1,-8.0)}]
+  \draw[pwr] (0,0) -- (0.9,0); \node[anchor=west, s] at (1.0,0) {power};
+  \draw[bus] (2.3,0) -- (3.2,0); \node[anchor=west, s] at (3.3,0) {RS-485 cable (master--slave polling, CRC-16 frames)};
+  \draw[sig] (10.2,0) -- (11.1,0); \node[anchor=west, s] at (11.2,0) {on-board signal};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

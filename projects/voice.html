@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice-command car · Carlos Lerdo</title>
+<meta name="description" content="Spoken-command recognizer with FFT features and a neural network written from scratch in NumPy, driving an Arduino UNO R4 WiFi car over HTTP.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Voice-command car</h1>
+  <p class="tagline">A spoken-command recognizer written from scratch in NumPy, driving a small car over Wi-Fi.</p>
+  <p class="meta"><span class="badge">Coursework</span> Dec 2025 · Pattern Recognition, UPIITA-IPN · Stack: Python, NumPy, SciPy, PyAudio, Arduino UNO R4 WiFi, MPU6050, TB6612FNG</p>
+
+  <figure>
+    <img src="../img/voice-car.jpg" width="1000" height="750" alt="The car: Arduino UNO R4 WiFi on top of a TB6612FNG motor-driver board, with the LED matrix showing the received command.">
+    <figcaption>The car. The Arduino's LED matrix shows the command it just received.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>4</b><span>spoken commands</span></li>
+    <li><b>250 → 120 → 60 → 4</b><span>MLP, NumPy only</span></li>
+    <li><b>90 %</b><span>accuracy on held-out recordings</span></li>
+    <li><b>HTTP</b><span>PC → car over Wi-Fi</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The goal was to recognise four Spanish voice commands, <i>adelante</i>, <i>atrás</i>, <i>izquierda</i> and <i>derecha</i> (forward, back, left, right), and use them to drive a differential-drive car. The classifier is built from scratch, with no machine-learning libraries: feature extraction, the network, backpropagation and evaluation are all written by hand with NumPy.</p>
+
+  <h2>My part</h2>
+  <!-- TODO: adjust to what you did specifically -->
+  <p>Team project with Eduardo Díaz and Jorge Vera. I worked on the recognition pipeline (feature extraction, training and evaluation) and on connecting it to the car.</p>
+
+  <h2>How it works</h2>
+<figure class="wide">
+    <img src="../img/voice-pipeline.svg" width="972" height="485" alt="Three-lane diagram. Training: dataset, feature extraction, augmentation, backpropagation, evaluation. Live recognition on the PC: record, low-pass filter, features, MLP, HTTP GET. Car: web server, heading control with the MPU6050, TB6612FNG driver, motors and LED matrix.">
+    <figcaption>Training, live recognition and the car (drawn in LaTeX/TikZ).</figcaption>
+  </figure>
+
+  <h3>Features</h3>
+  <p>Each recording is read as 16-bit samples, trimmed to the part where the amplitude rises above a threshold (removing silence), transformed with a real FFT and reduced to a fixed vector of 250 magnitude bins sampled evenly across the spectrum. The vector is normalised by its maximum so that the loudness of the speaker does not matter.</p>
+
+  <h3>Dataset and data augmentation</h3>
+  <p>We recorded about 155 samples (50 forward, 50 back, 35 right, 20 left). Each recording was copied 15 times, adding Gaussian noise (σ = 0.03) to every copy except the first, to make the network less sensitive to small variations.</p>
+
+  <h3>Network and training</h3>
+  <p>A multilayer perceptron with two hidden layers (250 → 120 → 60 → 4) and sigmoid activations, trained with hand-written backpropagation on mean squared error (learning rate 0.001). Over 80,000 epochs the error dropped quickly and settled around 0.006.</p>
+
+  <h3>Real-time mode and the car</h3>
+  <p>In live mode the script records two seconds when the space bar is pressed, applies a low-pass filter, classifies the command and sends its number to the car with an HTTP request. The Arduino UNO R4 WiFi runs a small web server, shows the command on its LED matrix and drives the motors through a TB6612FNG. Yaw from an MPU6050 (using its DMP, then filtered) closes the loop on heading, so the car keeps straight and turns to ±90° or 180° targets.</p>
+
+  <h2>Results</h2>
+  <p>On a separate set of 30 recordings that were not used for training, the classifier got 27 right (90 %). Forward and back were always correct; the main errors were two <i>izquierda</i> (left) samples classified as <i>atrás</i> (back) and one <i>derecha</i> (right) classified as <i>adelante</i> (forward). In live tests, forward was recognised with confidences of 96–99.8 %.</p>
+  <div class="gallery natural">
+    <figure>
+      <img src="../img/voice-confusion.png" width="800" height="800" alt="Confusion matrix for the four commands; 27 of 30 test samples on the diagonal.">
+      <figcaption>Confusion matrix on the held-out recordings (labels in Spanish).</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/voice-error.png" width="745" height="691" alt="Training error curve: falls sharply in the first epochs and flattens near 0.006.">
+      <figcaption>Training error, logged every 10 epochs (title in Spanish).</figcaption>
+    </figure>
+  </div>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Use a softmax output with cross-entropy loss, so the outputs are real probabilities.</li>
+      <li>Add time-domain features such as zero-crossing rate: commands that start alike (<i>adelante</i> / <i>atrás</i>) are hard to separate from the spectrum alone, and the classifier was sensitive to tone of voice.</li>
+      <li>Record more samples per class, from more speakers and rooms, with a balanced number per command.</li>
+    </ul>
+  </div>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

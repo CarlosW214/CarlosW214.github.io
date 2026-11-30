@@ -1,165 +1,226 @@
-/* One stylesheet for every page. Colors and fonts are set here, at the top. */
-
+/* =====================================================================
+   PALETA (curiosities). Para probar otra paleta, cambia solo estas variables.
+   Paleta anterior (capp-5): #f0eff4 #fadda2 #8ecde6 #66a1ff #6b61ff
+   ===================================================================== */
 :root {
-  --bg: #fcfbf8;
-  --text: #1f1f1f;
-  --muted: #646464;
-  --rule: #dcd8ce;
-  --accent: #1d5c3a;   /* dark solder-mask green, used for links */
-  --code-bg: #f1efe9;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --c1: #46425e;   /* morado oscuro -> texto, botones al pasar el mouse */
+  --c2: #15788c;   /* verde azulado -> acento principal (enlaces, botones) */
+  --c3: #00b9be;   /* turquesa      -> proyecto activo en el índice */
+  --c4: #ffeecc;   /* crema         -> fondo */
+  --c5: #ffb0a3;   /* durazno       -> líneas y etiquetas (badges) */
+  --c6: #ff6973;   /* coral         -> raya bajo los títulos de sección */
+
+  --bg: var(--c4);
+  --text: var(--c1);
+  --muted: #6f6a85;       /* morado más claro (sacado de c1) para texto secundario */
+  --line: var(--c5);
+  --rule: var(--c6);
+  --accent: var(--c2);
+  --accent-hover: var(--c1);
+  --accent-soft: #e3f6f4; /* turquesa muy claro -> fondo del proyecto activo en el índice */
+  --active: var(--c3);
+  --badge: var(--c5);
+  --card: #fffaf0;        /* crema más clara -> tarjetas */
+  --card-head: #fff3dc;   /* barra superior de las tarjetas */
+
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
+/* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-
-html { font-size: 18px; -webkit-text-size-adjust: 100%; }
-
+html { font-size: 17px; scroll-behavior: smooth; }
 body {
-  margin: 0 auto;
-  max-width: 44rem;
-  padding: 3rem 1.25rem 4rem;
+  margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--serif);
+  font-family: var(--sans);
   line-height: 1.6;
 }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
+.narrow { max-width: 46rem; }   /* páginas de proyecto: columna de lectura */
 
-a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-a:hover { text-decoration-thickness: 2px; }
+a { color: var(--accent); text-underline-offset: 0.18em; }
+a:hover { color: var(--accent-hover); }
 
-h1, h2 { line-height: 1.25; }
-h1 { font-size: 1.7rem; margin: 0 0 0.5rem; }
-h2 { font-size: 1.2rem; margin: 2.4rem 0 0.6rem; }
-h3 {
-  margin: 2rem 0 0.5rem;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+h1, h2, h3, h4 { line-height: 1.25; }
+h2 { font-size: 1.35rem; margin: 3.5rem 0 1rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--rule); }
+img { max-width: 100%; height: auto; display: block; }
+
+.mono, .label { font-family: var(--mono); font-size: 0.8rem; }
+.label { text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+
+/* ---------- Botones ---------- */
+.btn {
+  display: inline-block; padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--card);
+  color: var(--text); font-family: var(--mono); font-size: 0.8rem; font-weight: 600;
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+
+/* Tarjeta genérica: barra superior con etiqueta */
+.card-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.7rem 1.25rem; background: var(--card-head); border-bottom: 1px solid var(--line);
 }
 
-p, ul, ol, table, figure, pre { margin: 0 0 1rem; }
-li { margin-bottom: 0.3rem; }
+/* ---------- Header / navegación ---------- */
+.site-header { border-bottom: 1px solid var(--line); }
+.site-header .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1.5rem; padding-top: 1rem; padding-bottom: 1rem; }
+.brand { font-family: var(--mono); font-weight: 700; color: var(--text); text-decoration: none; }
+.brand span { color: var(--accent); }
+.site-header nav a { font-family: var(--mono); font-size: 0.85rem; margin-left: 1.2rem; text-decoration: none; }
+.site-header nav a:first-child { margin-left: 0; }
 
-code {
-  font-family: var(--mono);
-  font-size: 0.82em;
-  background: var(--code-bg);
-  padding: 0.05em 0.3em;
-  border-radius: 2px;
+/* ---------- Parte superior con foto difuminada ----------
+   La foto ya viene desenfocada (img/hero-bg.jpg). Encima va un velo crema
+   que la aclara para que el texto se lea, y abajo se funde con el fondo. */
+.intro { position: relative; isolation: isolate; padding-bottom: 4.5rem; }
+.intro::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(to bottom, rgba(255, 238, 204, 0.30) 0%, rgba(255, 238, 204, 0.42) 55%, rgba(255, 238, 204, 0.85) 85%, var(--bg) 100%),
+    url("img/hero-bg.jpg") center 35% / cover no-repeat;
+}
+.intro .site-header { border-bottom-color: rgba(255, 255, 255, 0.55); background: rgba(255, 250, 240, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.intro .hero p { text-shadow: 0 1px 10px rgba(255, 246, 228, 0.75); }
+.intro .hero p:not(.subtitle):not(.actions) { color: #2f2b45; }
+.intro .actions a:not(.primary) { background: rgba(255, 250, 240, 0.75); }
+.intro .profile { background: rgba(255, 250, 240, 0.80); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(70, 66, 94, 0.12); }
+.intro .profile .card-head { background: rgba(255, 243, 220, 0.85); }
+.section-head:first-of-type { margin-top: 1rem; }
+
+/* ---------- Presentación ---------- */
+.hero { padding: 3.5rem 0 0.5rem; max-width: 46rem; }
+.hero h1 { font-size: 2.3rem; margin: 0; }
+.hero .subtitle { font-family: var(--mono); color: var(--accent); margin: 0.3rem 0 1.2rem; }
+.actions a { display: inline-block; margin: 0.4rem 1rem 0 0; padding: 0.45rem 0.9rem; border: 2px solid var(--accent); border-radius: 6px; font-family: var(--mono); font-size: 0.85rem; text-decoration: none; }
+.actions a.primary { background: var(--accent); color: #fff; }
+.actions a.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+/* ---------- Perfil (tarjeta con filas) ---------- */
+.profile { max-width: 46rem; margin-top: 2.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; scroll-margin-top: 1rem; }
+.profile dl { margin: 0; }
+.profile .row { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: center; padding: 0.65rem 1.25rem; border-bottom: 1px solid var(--line); }
+.profile .row:last-child { border-bottom: 0; }
+.profile dt { color: var(--muted); }
+.profile dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.profile dd b { font-weight: 600; }
+.profile dd .mono { font-size: 0.9rem; }
+.profile .sub { color: var(--muted); }
+.profile .sub::before { content: "· "; }
+.profile .btn { margin-left: auto; }
+
+/* ---------- Proyectos: encabezado ---------- */
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.3rem 1.5rem; margin: 3.5rem 0 1.5rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--rule); }
+.section-head h2 { margin: 0; padding: 0; border: 0; font-size: 1.8rem; scroll-margin-top: 1rem; }
+.section-head p { margin: 0; color: var(--muted); }
+
+/* ---------- Proyectos: índice a la izquierda + fichas ---------- */
+.projects-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+
+.index { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.index ol { list-style: none; margin: 0; padding: 0.5rem; }
+.index a { display: block; padding: 0.45rem 0.75rem; border: 1px solid transparent; border-radius: 6px; color: var(--text); text-decoration: none; }
+.index a strong { display: block; font-weight: 600; }
+.index a span { display: block; font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.index a:hover { background: var(--card-head); }
+.index a.active { background: var(--accent-soft); border-color: var(--active); }
+
+.project { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0 0 1.5rem; scroll-margin-top: 1rem; }
+.project > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; background: var(--card-head); border-bottom: 1px solid var(--line); }
+.project h3 { margin: 0; font-size: 1.25rem; }
+.badge { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--badge); color: var(--text); font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+/* Imagen a la izquierda (40 % del ancho), texto a la derecha (60 %) */
+.project .body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; padding: 1.25rem; align-items: start; }
+/* Todas las imágenes de las fichas en formato ancho 16:9. Si la foto no es 16:9,
+   se recorta por los bordes (se queda el centro). Ideal: 1280 x 720 px. */
+.project img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--card-head); border: 1px solid var(--line); border-radius: 6px; }
+.project h4 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.project p { margin: 0 0 1rem; }
+.stack { display: grid; grid-template-columns: 4.5rem 1fr; margin: 0 0 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.stack dt { color: var(--muted); }
+.stack dd { margin: 0; font-family: var(--mono); font-size: 0.85rem; padding-top: 0.1rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+/* ---------- Más placas: cuadrícula de fichas pequeñas ---------- */
+.index .more-link { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--line); }
+.boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1.25rem; }
+.board { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.board img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-bottom: 1px solid var(--line); background: var(--card-head); }
+.board-body { padding: 1rem 1.1rem 1.1rem; display: flex; flex-direction: column; flex: 1; }
+.board h3 { margin: 0 0 0.5rem; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; }
+.board .code { font-family: var(--mono); font-size: 0.72rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.board p { margin: 0 0 0.9rem; font-size: 0.92rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: auto 0 0; padding: 0; list-style: none; }
+.chips li { padding: 0.12rem 0.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-family: var(--mono); font-size: 0.72rem; color: var(--text); }
+
+/* ---------- Página de cada proyecto (projects/*.html) ---------- */
+.back { margin: 2rem 0 0; font-family: var(--mono); font-size: 0.85rem; }
+.back a { text-decoration: none; }
+.page h1 { font-size: 2.1rem; margin: 1.5rem 0 0.2rem; }
+.page .tagline { color: var(--muted); margin: 0 0 0.6rem; font-size: 1.1rem; }
+.page .meta { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); margin: 0 0 1.5rem; }
+.page .meta .badge { margin-right: 0.5rem; }
+.page figure { margin: 1.5rem 0; }
+.page figure img { border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.page figcaption { margin-top: 0.4rem; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+.page h3 { font-size: 1.05rem; margin: 1.6rem 0 0.4rem; }
+.page ul, .page ol { padding-left: 1.3rem; }
+.page li { margin: 0.3rem 0; }
+.page li b { font-weight: 600; }
+
+/* Cifras clave: fila de mosaicos debajo del título */
+.page .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; margin: 1.5rem 0; padding: 0; list-style: none; }
+.stats li { margin: 0; padding: 0.7rem 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.stats b { display: block; font-size: 1.25rem; line-height: 1.2; color: var(--accent); }
+.stats span { font-size: 0.82rem; color: var(--muted); }
+
+/* Tabla de especificaciones */
+.table-wrap { overflow-x: auto; margin: 1rem 0 1.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.page table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.page th, .page td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
+.page tr:last-child th, .page tr:last-child td { border-bottom: 0; }
+.page th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+
+/* Diagramas (SVG hechos en LaTeX): más anchos que la columna de texto en pantallas grandes */
+.page figure.wide { width: min(100vw - 2.5rem, 62rem); margin-left: calc((100% - min(100vw - 2.5rem, 62rem)) / 2); }
+.page figure.wide img { width: 100%; padding: 0.9rem; background: var(--card); }
+
+/* Galería: dos imágenes por fila */
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.gallery figure { margin: 0; }
+.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.gallery.natural { align-items: start; }
+.gallery.natural img { aspect-ratio: auto; object-fit: contain; }
+
+/* Nota de "lo que cambiaría" */
+.note { margin: 1.5rem 0; padding: 0.9rem 1.1rem; background: var(--card); border-left: 4px solid var(--active); border-radius: 0 6px 6px 0; }
+.note p:last-child { margin-bottom: 0; }
+
+/* ---------- Contacto y pie ---------- */
+.contact { list-style: none; padding: 0; font-family: var(--mono); font-size: 0.9rem; }
+.site-footer { margin-top: 4rem; padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+/* ---------- Pantallas medianas: imagen arriba, texto abajo ---------- */
+@media (max-width: 62rem) {
+  .project .body { grid-template-columns: 1fr; }
 }
 
-/* ---------- Header, links and footer ---------- */
-
-.tagline { color: var(--muted); margin: 0; }
-
-.links, .back { font-family: var(--mono); font-size: 0.8rem; }
-.links { margin: 0.9rem 0 2rem; }
-.links a { margin-right: 1.2rem; }
-.back { margin: 0 0 2rem; }
-
-footer {
-  margin-top: 4rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--rule);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  color: var(--muted);
+/* ---------- Tablet: el índice pasa arriba de las fichas ---------- */
+@media (max-width: 48rem) {
+  .projects-layout { grid-template-columns: 1fr; }
+  .index { position: static; max-height: none; }
 }
 
-.note { font-size: 0.9rem; color: var(--muted); }
-
-/* ---------- Project list on the home page ---------- */
-
-main { counter-reset: project; }
-
-.projects { list-style: none; padding: 0; margin: 0 0 1rem; }
-
-.projects li {
-  counter-increment: project;
-  display: grid;
-  grid-template-columns: 2.4rem 1fr;
-  margin: 0;
-  padding: 0.85rem 0;
-  border-top: 1px solid var(--rule);
-}
-
-.projects li::before {               /* automatic numbering: 01, 02, 03... */
-  content: counter(project, decimal-leading-zero);
-  grid-row: 1 / span 2;
-  padding-top: 0.2rem;
-  font-family: var(--mono);
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.projects li > * { grid-column: 2; }
-
-.projects .row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  column-gap: 1rem;
-}
-
-.projects .title { font-weight: 700; }
-.projects .meta { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
-.projects p { margin: 0.2rem 0 0; }
-
-/* ---------- Project pages ---------- */
-
-.lede { font-size: 1.1rem; color: #3a3a3a; }
-
-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
-th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.8rem 0.45rem 0; border-top: 1px solid var(--rule); }
-tr:last-child th, tr:last-child td { border-bottom: 1px solid var(--rule); }
-thead th {
-  border-top: none;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-table.spec th {                       /* the summary table at the top of each project */
-  width: 8rem;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding-top: 0.6rem;
-}
-
-table.decisions td:first-child { width: 40%; font-weight: 600; }
-
-figure { margin: 1.6rem 0; }
-figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); background: #fff; }
-figcaption { margin-top: 0.4rem; font-size: 0.85rem; color: var(--muted); }
-
-pre.diagram {
-  padding: 1rem;
-  overflow-x: auto;
-  background: var(--code-bg);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
-/* ---------- Small screens ---------- */
-
+/* ---------- Pantallas chicas (celular) ---------- */
 @media (max-width: 34rem) {
-  html { font-size: 17px; }
-  body { padding-top: 2rem; }
-  table.decisions thead { display: none; }
-  table.decisions tr, table.decisions td { display: block; }
-  table.decisions td:first-child { width: auto; padding-bottom: 0; }
-  table.decisions td + td { border-top: none; }
+  .hero h1 { font-size: 1.9rem; }
+  .profile .row { grid-template-columns: 1fr; gap: 0.1rem; }
+  .section-head h2 { font-size: 1.5rem; }
+  .site-header nav a { margin-left: 0.8rem; }
+  .gallery { grid-template-columns: 1fr; }
 }

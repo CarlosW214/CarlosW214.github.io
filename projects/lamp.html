@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surgical lamp · Carlos Lerdo</title>
+<meta name="description" content="Two-head LED surgical lamp: three custom PCBs (ESP32-S3 hub + two STM32C071 lamp heads), RS-485 bus, Wi-Fi control and Li-ion backup.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Surgical lamp</h1>
+  <p class="tagline">Two-head LED surgical lamp with wireless control and battery backup.</p>
+  <p class="meta"><span class="badge">Finished</span> Aug – Nov 2026 · Bioinstrumentation V, UPIITA-IPN · Stack: KiCad, STM32C071, ESP32-S3, AL8860, RS-485, LTspice, SolidWorks, Blender</p>
+
+  <figure>
+    <img src="../img/lamp-render.jpg" width="1600" height="900" alt="Render of the complete lamp seen from below: central housing, CPVC arms and two trefoil-shaped heads with their LEDs lit.">
+    <figcaption>Full assembly (SolidWorks model, rendered in Blender).</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>3</b><span>custom PCBs</span></li>
+    <li><b>30 × 3 W</b><span>LEDs in 6 dimmable sections</span></li>
+    <li><b>RS-485</b><span>CRC-16 framed bus</span></li>
+    <li><b>Wi-Fi + OTA</b><span>web UI, remote updates</span></li>
+    <li><b>3S Li-ion</b><span>backup during power cuts</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>A surgical lamp needs bright, even, shadow-free light that does not change colour when dimmed, and it must keep working if mains power drops. This prototype has two lamp heads with 15 high-power LEDs each. Every head is split into three sections that can be switched and dimmed on their own, from buttons and a knob on the head or from a web page served by the central unit. A lithium-ion pack takes over automatically during a power cut.</p>
+
+  <h2>My part</h2>
+  <!-- TODO: if this was a team project, credit teammates here -->
+  <p>I designed the three PCBs in KiCad, wrote the firmware for both microcontrollers, designed the printed housing in SolidWorks, and assembled and brought up the hardware. Before running the final code I brought each board up with dedicated test firmware: serial-menu checks of the supply rails, flash, LEDs and Wi-Fi, plus an RS-485 link test.</p>
+
+  <h2>System architecture</h2>
+<figure class="wide">
+    <img src="../img/lamp-architecture.svg" width="1038" height="595" alt="Block diagram: a power supply and a 3S Li-ion pack are OR-ed into a 30 V boost module that feeds the central board (load switch, ESP32-S3, RS-485 master). The central board sends 30 V power and the RS-485 bus to two identical lamp heads, each with an RS-485 transceiver, an STM32C071, local controls and three AL8860 drivers for three strings of five LEDs.">
+    <figcaption>System architecture (drawn in LaTeX/TikZ).</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th>Lamp head (×2)</th><td>STM32C071 (internal clock), three AL8860 constant-current buck drivers with 100 µH inductors, LMR51430 buck for 3.3 V, MAX3485 RS-485 transceiver with 120 Ω termination, fan driver, buttons and knob input. Both heads use identical gerbers; a solder jumper read at boot sets the bus address.</td></tr>
+      <tr><th>Central board</th><td>ESP32-S3-WROOM-1 (antenna over the board edge, no copper underneath), Schottky OR-ing of supply and battery, P-MOSFET high-side load switch, RS-485 master with fail-safe bias and SM712 ESD protection, USB-C with USBLC6 for programming, voltage sensing on the bus and battery, buzzer.</td></tr>
+      <tr><th>Power</th><td>Commercial 600 W boost module set to a fixed 30 V bus, fed from a ≥15 V supply or a 3S Li-ion pack (9.0–12.6 V).</td></tr>
+      <tr><th>Mechanics</th><td>3D-printed trefoil heads and central housing on 3/4" CPVC arms; per-LED heatsinks and a 40 mm fan in each head.</td></tr>
+    </table>
+  </div>
+
+  <h2>Design decisions</h2>
+  <ul>
+    <li><b>One constant-current driver per section.</b> Power LEDs are current devices. With a resistor in series, the spread of forward voltage (3.0–3.6 V) and thermal drift give about ±30 % brightness variation. A shared driver would also change the current of the active sections when a neighbour turns off.</li>
+    <li><b>Five LEDs in series per section.</b> In parallel, the LED with the lowest forward voltage hogs current and they fail one after another. Series strings (~15 V) also keep the cable current low.</li>
+    <li><b>PWM dimming below 500 Hz.</b> PWM keeps the colour temperature constant; analog dimming shifts it by a few hundred kelvin. 500 Hz is the limit for the AL8860's linear 1–100 % range.</li>
+    <li><b>OR-ing before the boost, not after.</b> A 3S pack is below the ~15 V the LED strings need, so the battery backs up the boost <em>input</em>. The bus stays at 30 V on mains or battery, and the LED duty cycle does not change between modes.</li>
+    <li><b>Current budget.</b> The boost module accepts at most 10 A of input. On a nearly empty pack (9 V) full brightness would need about 11.5 A, so the firmware caps brightness at 70 % on battery (~8 A).</li>
+    <li><b>RS-485 instead of I²C or plain UART.</b> LED return currents share the cable ground and create ground offsets; a differential bus rejects them. Termination sits at both heads (the ends of the line) and fail-safe bias at the central board.</li>
+    <li><b>High-side load switch.</b> A low-side switch would break the heads' ground and, with it, the RS-485 common-mode reference.</li>
+    <li><b>Safe defaults.</b> Every control output (LED driver enable, RS-485 driver enable, load switch, buzzer, fan) has a pull-down, so everything stays off while a microcontroller is in reset.</li>
+  </ul>
+
+  <h3>Limiting inrush current (LTspice)</h3>
+  <p>The load switch charges about 250 µF of input capacitance in the two heads. The first version had only a gate-source capacitor; simulation showed it only delayed turn-on and gave a peak of roughly 100 A (1.5 kW in the MOSFET). Adding a 100 nF gate-drain (Miller) capacitor turns the switch on as a controlled ramp: about 3.7 A peak, with the output rising in ~2 ms. A larger gate-source capacitor keeps the MOSFET off while the boost starts up.</p>
+  <figure>
+    <img src="../img/lamp-loadswitch-sim.png" width="1560" height="1066" alt="LTspice results comparing the original and the revised load-switch circuit: bus and output voltage, gate-source voltage and start-up detail.">
+    <figcaption>Load-switch simulation: original circuit (left) vs. revised circuit (right). Plot labels in Spanish.</figcaption>
+  </figure>
+
+  <h2>Firmware</h2>
+  <ul>
+    <li><b>The lamp head is in charge.</b> The STM32 owns the section state machine and the PWM; the ESP32 only sends requests. Each head works fully on its own, and if the link drops (3 s timeout) it loses remote features but never turns the light off.</li>
+    <li><b>Bus protocol.</b> Master–slave polling at 115200 baud: the hub asks each head for a status report about every 100 ms, so two heads never transmit at once. Frames are <code>0xA5 | address | command | length | data | CRC-16 (Modbus)</code>; any frame with a bad CRC or an out-of-range value is discarded.</li>
+    <li><b>Remote updates.</b> I wrote an 8 KB bootloader for the STM32C071, so a head can be reflashed over RS-485 by uploading the binary on the hub's web page. An interrupted update leaves the head waiting in the bootloader, never with half an image. The hub itself updates over Wi-Fi (OTA) without switching the lamps off: the load switch and the mains-status line are held during the reboot.</li>
+    <li><b>Web interface and settings.</b> The ESP32-S3 serves a page to switch and dim each section, check battery status and change parameters (maximum duty, ramp time, fan curve, battery-mode level, button lock) without reprogramming. Settings are stored in flash (NVS on the hub, a reserved page on each head).</li>
+    <li><b>Local controls.</b> A short press on a section button toggles it, a long press toggles both lamps through the hub, and the knob sets the brightness of all sections or of the section whose button is held.</li>
+  </ul>
+
+  <h2>Mechanical design</h2>
+  <p>The heads went through four shapes (round, ring, "halo" and the final trefoil). To compare them I used a small Python shadow simulation that estimates how much light reaches a 200 mm surgical field when a hand, two hands with a tool or a person leaning in block part of the head. The housings are 3D-printed; the central housing holds the boost module and the central board, and the arms are standard 3/4" CPVC fittings.</p>
+  <div class="gallery natural">
+    <figure>
+      <img src="../img/lamp-head-exploded-rev4.jpg" width="672" height="756" alt="Exploded render of a lamp head: arm coupling, housing, control board on standoffs, LED plate and front panel.">
+      <figcaption>Exploded view of a lamp head.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-shadow-sim.png" width="969" height="1190" alt="Shadow maps on the surgical field for three head layouts and four obstacles.">
+      <figcaption>Shadow simulation for different head layouts (labels in Spanish).</figcaption>
+    </figure>
+  </div>
+
+  <h2>Results</h2>
+  <p>Both heads and the central board are assembled and working: 30 LEDs in six independently dimmable sections, wireless control from the web page, local buttons and knob, battery backup, and firmware updates over Wi-Fi and RS-485.</p>
+  <div class="gallery">
+    <figure>
+      <img src="../img/lamp-boards.jpg" width="1600" height="1200" alt="The three assembled boards: two lamp-head boards with three LED drivers each, and the central board with the ESP32-S3 module and XT60 input.">
+      <figcaption>Assembled boards: two lamp heads (top) and the central board.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-prototype.jpg" width="1600" height="1200" alt="Working prototype on the bench: CPVC arms and both heads with their LEDs lit.">
+      <figcaption>Prototype running on the bench.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-head-wiring.jpg" width="1600" height="1200" alt="Inside a lamp head: 15 LEDs with heatsinks wired in three series strings to the driver board.">
+      <figcaption>15 LEDs wired as three series strings of five.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-head-installed.jpg" width="1600" height="1200" alt="Lamp-head board installed inside the printed housing.">
+      <figcaption>Head board mounted inside its housing.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-head-pcb.jpg" width="1400" height="879" alt="3D render of the lamp-head PCB with three inductors and screw terminals.">
+      <figcaption>Lamp-head PCB (KiCad 3D view).</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/lamp-render-top.jpg" width="1200" height="900" alt="Render of the complete lamp seen from above.">
+      <figcaption>Assembly seen from above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="note">
+    <h3>What I would change in the next revision</h3>
+    <ul>
+      <li>Replace the linear 3.3 V regulator on the central board with a buck converter: at ~14.5 V input it dissipates over 2 W in a SOT-223.</li>
+      <li>Fix the swapped A/B pins on one of the central board's bus connectors (worked around in the cable for now).</li>
+      <li>Use keyed JST-XH connectors instead of plain 2.54 mm headers: a reversed cable would put 12 V on the RS-485 lines.</li>
+      <li>Add the flyback diode on the fan and buzzer drivers, and move one voltage-sense input off an ESP32 strapping pin.</li>
+      <li>Replace the Schottky OR-ing (~3.4 W at full load) with an ideal-diode controller (LTC4412 + P-MOSFET).</li>
+    </ul>
+  </div>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>
