@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECG filter bench · Carlos Lerdo</title>
+<meta name="description" content="A public ECG with synthetic 60 Hz mains hum, cleaned with moving-average, exponential, Butterworth, Chebyshev and windowed FIR filters and compared in numbers. MATLAB coursework ported to Python.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>ECG filter bench: removing 60 Hz hum</h1>
+  <p class="tagline">A public ECG with synthetic mains hum, cleaned with six classic digital filters and compared in numbers. Written in MATLAB, ported to Python.</p>
+  <p class="meta"><span class="badge">Coursework</span> May 2025 · Biological Signal Processing, UPIITA-IPN · Stack: Python, NumPy, SciPy, Matplotlib (ported from MATLAB)</p>
+
+  <figure>
+    <img src="../img/dsp-ecg-filter-bench-results.png" width="1100" height="760" alt="Six panels, one per filter, each with two seconds of ECG with 60 Hz hum in grey and the filtered ECG in blue. The Butterworth band-stop and the FIR follow the clean waveform; exponential smoothing flattens the R peaks to less than half.">
+    <figcaption>The same 2 s of ECG through each filter (Python port). Hum and R-peak figures are measured on 2–8 s of the 10 s record.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>7</b><span>filters on the same ECG</span></li>
+    <li><b>9</b><span>MATLAB scripts ported to Python</span></li>
+    <li><b>−66 dB</b><span>hum left by the Butterworth band-stop, R peaks intact</span></li>
+    <li><b>0.35 Hz</b><span>width of the microcontroller notch</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The first assignment of the course: take a real electrocardiogram, add 60 Hz mains interference, and remove it with different families of digital filters, comparing the results in time and in frequency. The filters were a moving-average FIR, exponential smoothing (a first-order IIR), a Butterworth IIR band-stop, Chebyshev type I and II low-pass filters, and a windowed-sinc FIR with a Hamming window. One more script tests the two-biquad 60 Hz notch from the <a href="dsp-biquad-filters.html">biquad filter cascades</a> on the same ECG.</p>
+  <p>The assignment was done in MATLAB. There is no MATLAB licence on the computer where this portfolio was prepared, so every script was ported to Python (NumPy, SciPy, Matplotlib) with the same signals, filter specifications and plots, and the Python versions are the ones that were run and checked. <b>All figures on this page come from the Python port.</b> The original <code>.m</code> files are kept, unchanged, in the code folder.</p>
+
+  <h2>My part</h2>
+  <p>Individual assignment: I wrote the MATLAB scripts and the report, handed in on 27 May 2025. The Python port, the shared helper module and the side-by-side comparison (<code>compare_filters.py</code>) were made afterwards for this portfolio, together with the fixes listed under Results.</p>
+
+  <h2>How it works</h2>
+  <h3>Test signal</h3>
+  <p>The ECG is the first 10 s of record 0001 of the <a href="https://doi.org/10.13026/C27P4P">AHA Database sample on PhysioNet</a> (lead 1, 250 Hz), converted to millivolts and z-scored. A 60 Hz sine of amplitude 0.2 is added, about 3 % of the R-wave height. Each script filters the noisy signal and plots the first 2 s before and after, with both one-sided spectra.</p>
+  <figure>
+    <img src="../img/dsp-ecg-filter-bench-input.png" width="1100" height="340" alt="Left: two seconds of z-scored ECG with a fine 60 Hz ripple on the baseline. Right: its spectrum, with the ECG energy below 40 Hz and a single spike labelled 60 Hz hum.">
+    <figcaption>Input: AHA record 0001 plus 0.2·sin(2π·60t), and its spectrum.</figcaption>
+  </figure>
+
+  <h3>The filters</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Script</th><th>Filter</th><th>Design</th></tr>
+      <tr><td><code>ma_fir.py</code></td><td>Moving average</td><td>FIR, M = 4 equal coefficients; first zero at fs/M = 62.5 Hz</td></tr>
+      <tr><td><code>exp_smoothing_iir.py</code></td><td>Exponential smoothing</td><td>y[n] = α·x[n] + (1 − α)·y[n−1], α = 0.1 (pole at 0.9)</td></tr>
+      <tr><td><code>butterworth_notch.py</code></td><td>Butterworth band-stop</td><td>59–61 Hz, 8th order, run forward and backward (<code>filtfilt</code>)</td></tr>
+      <tr><td><code>chebyshev.py</code></td><td>Chebyshev I / II low-pass</td><td>4th order, 50 Hz; type I 1 dB ripple, type II 40 dB stop band; <code>filtfilt</code></td></tr>
+      <tr><td><code>fir_hamming.py</code></td><td>Windowed-sinc FIR</td><td>89 taps, Hamming window, cut-off 50 Hz; output shifted back by its 44-sample delay</td></tr>
+      <tr><td><code>biquad_notch_ecg.py</code></td><td>Microcontroller notch</td><td>two biquads at 500 Hz (record resampled from 250 Hz), run causally</td></tr>
+    </table>
+  </div>
+  <figure>
+    <img src="../img/dsp-ecg-filter-bench-responses.png" width="1100" height="390" alt="Left: gain in dB of the five smoothing and low-pass filters from 0 to 125 Hz, with a dotted line at 60 Hz. Right: zoom from 55 to 65 Hz of the Butterworth band-stop and the microcontroller notch.">
+    <figcaption>Effective frequency responses. <code>filtfilt</code> runs a filter twice, so its gain in dB is doubled (×2).</figcaption>
+  </figure>
+  <p>Two warm-up scripts (<code>ecg_wander_ma.py</code> and <code>ecg_spectrum.py</code>) load a record of the <a href="https://doi.org/10.13026/C2J01F">ECG-ID Database</a> (500 Hz), add slow baseline wander and look at the spectrum.</p>
+
+  <h3>The microcontroller notch</h3>
+  <p>The notch used in the biquad chains is very narrow: −3 dB from about 59.81 to 60.15 Hz. Its poles sit at a radius of 0.9985, so it needs about 5–6 s to settle, and in the first second almost all of the hum gets through. The narrow width also exposed a bug: the MATLAB scripts built the time axis with <code>linspace(0,&nbsp;T,&nbsp;N)</code>, whose step is T/(N−1) instead of 1/fs, so the "60 Hz" hum was really 60.06 Hz in this script (60.12 Hz in the others). At 60.06 Hz this notch gives −13 dB instead of −37 dB.</p>
+  <figure>
+    <img src="../img/dsp-ecg-filter-bench-notch.png" width="1100" height="360" alt="Left: zoom of the notch between 59.5 and 60.5 Hz, with points at 60.00 Hz (−37 dB) and 60.06 Hz (−13 dB). Right: the hum left after the notch, starting near 0.2 and dying out after about 6 s.">
+    <figcaption>Left: why the time axis mattered. Right: a 60 Hz sine of amplitude 0.2 through the notch at 500 Hz.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>To compare the filters in numbers, <code>compare_filters.py</code> runs each one on the hum alone and on the clean ECG alone (the filters are linear, so these are exactly the two parts of the filtered sum). Everything is measured from 2 s to 8 s of the 10 s record, which leaves out the start-up transients:</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Filter</th><th>Largest |pole|</th><th>Hum left</th><th>R peak kept</th><th>RMS change</th></tr>
+      <tr><td>Moving average, M = 4</td><td>FIR</td><td>−26.8 dB</td><td>87 %</td><td>0.415</td></tr>
+      <tr><td>Exponential smoothing, α = 0.1</td><td>0.900</td><td>−22.3 dB</td><td>41 %</td><td>0.766</td></tr>
+      <tr><td>Butterworth band-stop 59–61 Hz, filtfilt</td><td>0.990</td><td>−65.9 dB</td><td>100 %</td><td>0.011</td></tr>
+      <tr><td>Chebyshev I, 50 Hz, 1 dB, filtfilt</td><td>0.875</td><td>−28.5 dB</td><td>86 %</td><td>0.155</td></tr>
+      <tr><td>Chebyshev II, 50 Hz, 40 dB, filtfilt</td><td>0.800</td><td>−81.4 dB</td><td>85 %</td><td>0.127</td></tr>
+      <tr><td>FIR Hamming, 89 taps, 50 Hz</td><td>FIR</td><td>−63.0 dB</td><td>97 %</td><td>0.040</td></tr>
+      <tr><td>Microcontroller biquad notch (after 6 s)</td><td>0.998</td><td>−38.2 dB</td><td>100 %</td><td>0.008</td></tr>
+    </table>
+  </div>
+  <p>"Hum left" is the RMS of the filtered sine relative to the input sine; "R peak kept" is the largest value of the filtered clean ECG relative to the clean ECG; "RMS change" is the RMS difference between those two, in z-score units.</p>
+  <ul>
+    <li><b>The two notches</b> (Butterworth band-stop and the microcontroller biquads) remove the hum and leave the ECG practically untouched; the biquad notch only once it has settled.</li>
+    <li><b>The 50 Hz low-pass filters</b> also remove the hum, but take part of the QRS with it: the R peaks drop to 85–86 % with the Chebyshev filters. The Hamming FIR keeps 97 %.</li>
+    <li><b>The simple smoothers</b> are the weakest: a 4-point moving average leaves −27 dB of hum, and exponential smoothing with α = 0.1 leaves −22 dB while flattening the R peaks to 41 %.</li>
+  </ul>
+
+  <h3>Fixes made in the port</h3>
+  <p>Porting meant reading every line again, and several problems turned up. They are fixed in the Python version; the <code>.m</code> files are kept as they were (<a href="../code/dsp-ecg-filter-bench/README.md">full list of fixes</a>).</p>
+  <ul>
+    <li><b>Time axis.</b> <code>linspace</code> made the hum 60.12 Hz (60.06 Hz at 500 Hz); the time axis is now <code>t&nbsp;=&nbsp;n&nbsp;/&nbsp;fs</code>.</li>
+    <li><b>Chebyshev.</b> The script set <code>fs&nbsp;=&nbsp;500</code> for the 250 Hz record, which put every edge at half its frequency (50 → 25 Hz), and it called <code>cheby2</code> with the 1 dB meant as pass-band ripple, so the stop band was only 1 dB down (−10.6 dB at 60 Hz). Type I is now <code>cheby1</code> with 1 dB ripple and type II is <code>cheby2</code> with a 40 dB stop band, both at 50 Hz.</li>
+    <li><b>FIR cut-off.</b> A window-method FIR is −6 dB at its cut-off, and the cut-off was 60 Hz, the frequency to remove, so the hum was only halved. With the cut-off at 50 Hz it is −63 dB at 60 Hz (<code>--fc&nbsp;60</code> keeps the original).</li>
+    <li><b>Butterworth.</b> The script printed <code>sos</code> and <code>g</code> without computing them, so it stopped with an error. They are now computed: 4 sections, all poles inside the unit circle.</li>
+    <li><b>Microcontroller notch.</b> The 250 Hz record was treated as 500 Hz (the coefficients' rate), so the ECG ran at double speed; it is now resampled to 500 Hz first.</li>
+  </ul>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Remove a single interference frequency with a notch, not a low-pass: the 50 Hz low-pass filters remove the hum, but they also take 14–15 % off the R peaks.</li>
+      <li>Build time vectors as <code>n&nbsp;/&nbsp;fs</code>. A 0.1 % frequency error from <code>linspace</code> was enough to make the narrow notch look 24 dB worse.</li>
+      <li>Measure instead of only plotting: hum left and ECG change as numbers, with the start-up transient left out, as <code>compare_filters.py</code> now does.</li>
+      <li>Compare the causal versions too: <code>filtfilt</code> gives zero phase offline, but it cannot run sample by sample on a microcontroller.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Python port: one script per MATLAB file, plus a shared module and the comparison. Run any script with <code>--help</code> for its options; every plotting script takes <code>--save DIR</code> to write PNGs instead of opening windows.</p>
+  <ul class="files">
+    <li><a href="../code/dsp-ecg-filter-bench/ecg_common.py">ecg_common.py</a> · loading, z-score, hum, FFT and the common plots (shared preamble)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/ma_fir.py">ma_fir.py</a> · moving average, M points (from ECG_MediaMovil.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/exp_smoothing_iir.py">exp_smoothing_iir.py</a> · exponential smoothing (from IRR_suvizadoExponencial.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/butterworth_notch.py">butterworth_notch.py</a> · Butterworth band-stop 59–61 Hz (from Butterworth_IRR.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/chebyshev.py">chebyshev.py</a> · Chebyshev type I / II low-pass (from Chebyshev_I.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/fir_hamming.py">fir_hamming.py</a> · windowed-sinc FIR, Hamming window (from FIR_VentanaHamming.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/biquad_notch_ecg.py">biquad_notch_ecg.py</a> · the microcontroller notch on the ECG (from ECG60.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/compare_filters.py">compare_filters.py</a> · all filters side by side: responses, poles, hum left, ECG change (new)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/notch_biquad_coeffs.py">notch_biquad_coeffs.py</a> · band-stop design printed as biquad coefficients (from hhhhhhhhhh.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/ecg_wander_ma.py">ecg_wander_ma.py</a> · ECG with baseline wander and a 10-point moving average (from ECG.m)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/ecg_spectrum.py">ecg_spectrum.py</a> · an ECG-ID record and its FFT (from jjjj.m)</li>
+    <li>matlab/ · the original MATLAB files, unchanged: <a href="../code/dsp-ecg-filter-bench/matlab/ECG_MediaMovil.m">ECG_MediaMovil.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/IRR_suvizadoExponencial.m">IRR_suvizadoExponencial.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/Butterworth_IRR.m">Butterworth_IRR.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/Chebyshev_I.m">Chebyshev_I.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/FIR_VentanaHamming.m">FIR_VentanaHamming.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/ECG60.m">ECG60.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/notch_coeffs.m">notch_coeffs.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/ECG.m">ECG.m</a>, <a href="../code/dsp-ecg-filter-bench/matlab/ecg_spectrum.m">ecg_spectrum.m</a></li>
+    <li>data/ · two 10 s PhysioNet records, ODC-By 1.0: <a href="../code/dsp-ecg-filter-bench/data/0001m.mat">0001m.mat</a> (AHA record 0001), <a href="../code/dsp-ecg-filter-bench/data/rec_1m.mat">rec_1m.mat</a> (ECG-ID person 1, record 1)</li>
+    <li><a href="../code/dsp-ecg-filter-bench/README.md">README.md</a> · how to run, port notes, full list of fixes, data sources</li>
+  </ul>
+  <details class="code"><summary>ecg_common.py <span>· 127 lines</span></summary><pre><code>"""
+ecg_common.py - shared pieces of the ECG filter bench (Python port of the MATLAB preamble)
+
+Every MATLAB script of the assignment started with the same block: load a
+PhysioNet ECG, z-score it, keep the first 2 s, add a 0.2-amplitude 60 Hz sine
+(mains hum) and look at both spectra. That block lives here once, plus the
+plotting layout the scripts share:
+    figure 1: clean ECG, ECG + hum, and their spectra (2 x 2)
+    figure 2: noisy ECG, filtered ECG, both spectra, and the two overlaid (2 x 3)
+    figure 3: overlay only, filtered trace thicker
+
+Not meant to be run on its own; the filter scripts import it.
+"""
+from pathlib import Path
+
+import numpy as np
+import matplotlib.pyplot as plt
+import scipy.io as sio
+
+DATA = Path(__file__).resolve().parent / "data"
+
+# PhysioNet records used by the assignment (MATLAB .mat exports, variable "val")
+RECORDS = {
+    # AHA Database sample record 0001, 250 Hz, 400 adu/mV, first 10 s, 2 leads
+    "aha0001": dict(file="0001m.mat", fs=250, gain=400),
+    # ECG-ID Database, person 01, record 1, 500 Hz, 200 adu/mV, 10 s, lead I
+    "ecgid_rec1": dict(file="rec_1m.mat", fs=500, gain=200),
+}
+
+
+def load_ecg(record="aha0001", duration=2.0, channel=0):
+    """First `duration` s of one lead, z-scored per lead (MATLAB: (y-mean)./std).
+    The MATLAB code divided by 2000 for every record; the scale cancels in the
+    z-score, so the true gain of each record is used here."""
+    info = RECORDS[record]
+    val = sio.loadmat(DATA / info["file"])["val"].astype(float).T / info["gain"]  # samples x leads, mV
+    norm = (val - val.mean(axis=0)) / val.std(axis=0, ddof=1)                     # ddof=1 like MATLAB std
+    n = int(duration * info["fs"])
+    return norm[:n, channel], info["fs"]
+
+
+def time_axis(n, fs):
+    """Sample times. The MATLAB code used linspace(0, duration, N), whose step is
+    duration/(N-1), not 1/fs: the "60 Hz" hum then sat at 60.12 Hz (60.06 Hz at 500 Hz)."""
+    return np.arange(n) / fs
+
+
+def add_hum(x, fs, amplitude=0.2, f0=60.0):
+    t = time_axis(len(x), fs)
+    return x + amplitude * np.sin(2 * np.pi * f0 * t), t
+
+
+def one_sided_fft(x, fs):
+    """MATLAB: abs(fft(x)(1:N/2))/(N/2), f = fs*(0:N/2-1)/N."""
+    n = len(x)
+    mag = np.abs(np.fft.fft(x)[: n // 2]) / (n / 2)
+    f = fs * np.arange(n // 2) / n
+    return f, mag
+
+
+def plot_input(t, clean, noisy, fs, f_max=100, noise="60 Hz noise"):
+    f, m_clean = one_sided_fft(clean, fs)
+    _, m_noisy = one_sided_fft(noisy, fs)
+    fig, ax = plt.subplots(2, 2, figsize=(11, 7))
+    ax[0, 0].plot(t, clean); ax[0, 0].set_title("Original ECG")
+    ax[0, 1].plot(t, noisy); ax[0, 1].set_title(f"ECG with {noise}")
+    ax[1, 0].plot(f, m_clean); ax[1, 0].set_title("Spectrum, original")
+    ax[1, 1].plot(f, m_noisy); ax[1, 1].set_title("Spectrum, with noise")
+    for a in ax[0]:
+        a.set_xlabel("Time (s)"); a.set_ylabel("Amplitude (z-score)"); a.set_xlim(t[0], t[-1])
+    for a in ax[1]:
+        a.set_xlabel("Frequency (Hz)"); a.set_ylabel("Magnitude"); a.set_xlim(0, f_max)
+    for a in ax.flat:
+        a.grid(True)
+    fig.tight_layout()
+    return fig
+
+
+def plot_result(t, noisy, filtered, fs, name, f_max=100, shift=0, noise="60 Hz noise"):
+    """2 x 3 layout of the MATLAB scripts, then the overlay on its own.
+    `shift` (samples) moves the filtered trace back in the overlays only,
+    to line it up with the input (used for the FIR filter's group delay)."""
+    f, m_noisy = one_sided_fft(noisy, fs)
+    _, m_filt = one_sided_fft(filtered, fs)
+    t_shift = t - shift / fs
+    lbl = name if not shift else f"{name} (shifted {shift} samples)"
+
+    fig = plt.figure(figsize=(14, 7))
+    a1 = fig.add_subplot(2, 3, 1); a1.plot(t, noisy); a1.set_title(f"ECG with {noise}")
+    a4 = fig.add_subplot(2, 3, 4); a4.plot(f, m_noisy); a4.set_title("Spectrum, with noise")
+    a2 = fig.add_subplot(2, 3, 2); a2.plot(t, filtered, color="C1"); a2.set_title(name)
+    a5 = fig.add_subplot(2, 3, 5); a5.plot(f, m_filt, color="C1"); a5.set_title(f"Spectrum, {name}")
+    a3 = fig.add_subplot(1, 3, 3)
+    a3.plot(t, noisy, label="noisy"); a3.plot(t_shift, filtered, label=lbl); a3.set_title("ECG")
+    a3.legend(loc="upper right", fontsize=8)
+    for a in (a1, a2, a3):
+        a.set_xlabel("Time (s)"); a.set_ylabel("Amplitude"); a.set_xlim(t[0], t[-1])
+    for a in (a4, a5):
+        a.set_xlabel("Frequency (Hz)"); a.set_ylabel("Magnitude"); a.set_xlim(0, f_max)
+    for a in (a1, a2, a3, a4, a5):
+        a.grid(True)
+    fig.tight_layout()
+
+    fig2, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(t, noisy, label=f"ECG with {noise}")
+    ax.plot(t_shift, filtered, linewidth=2, label=lbl)
+    ax.set_xlim(t[0], t[-1]); ax.set_xlabel("Time (s)"); ax.set_ylabel("Amplitude"); ax.set_title("ECG")
+    ax.grid(True); ax.legend(loc="upper right")
+    fig2.tight_layout()
+    return fig, fig2
+
+
+def finish(figs, save_dir=None, prefix="fig"):
+    """Show the figures, or save them as PNG when --save DIR was given."""
+    if save_dir:
+        out = Path(save_dir); out.mkdir(parents=True, exist_ok=True)
+        for i, fig in enumerate(figs, 1):
+            fig.savefig(out / f"{prefix}_{i}.png", dpi=110)
+        print(f"saved {len(figs)} figure(s) to {out}")
+    else:
+        plt.show()
+
+
+def rms_error(clean, filtered, settle=0):
+    """RMS difference between the clean ECG and a filtered one, ignoring the
+    first `settle` samples (used by compare_filters.py)."""
+    return float(np.sqrt(np.mean((filtered[settle:] - clean[settle:]) ** 2)))</code></pre></details>
+  <details class="code"><summary>ma_fir.py <span>· 55 lines</span></summary><pre><code>"""
+ma_fir.py - moving-average FIR filter on an ECG with 60 Hz hum
+(Python port of ECG_MediaMovil.m)
+
+What it does
+    Loads 2 s of AHA record 0001 (250 Hz), adds a 0.2-amplitude 60 Hz sine and
+    smooths it with an M-point moving average:  y[n] = mean(x[n-M+1 .. n]).
+    Plots signals, spectra and the overlay (same layout as the MATLAB script).
+
+How to run
+    python ma_fir.py                 M = 4
+    python ma_fir.py --order 8       any window length
+    python ma_fir.py --save out/     save PNGs instead of opening windows
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+
+The MATLAB script asked for M with input(); the report does not record the
+value used. M = 4 is the default here because at 250 Hz it puts a zero of the
+response at 62.5 Hz, the closest to 60 Hz of the short windows (-26.8 dB at 60 Hz).
+"""
+import argparse
+import numpy as np
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+
+def moving_average(x, M):
+    """Same loop as the MATLAB code: the first M-1 outputs stay at zero."""
+    y = np.zeros_like(x)
+    for n in range(M - 1, len(x)):
+        y[n] = np.mean(x[n - M + 1:n + 1])
+    return y
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--order", "-M", type=int, default=4, help="window length M (samples)")
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", args.duration)
+    noisy, t = add_hum(ecg, fs)
+    filtered = moving_average(noisy, args.order)
+
+    H60 = abs(np.sum(np.exp(-2j * np.pi * 60 / fs * np.arange(args.order)))) / args.order
+    print(f"M = {args.order}: gain at 60 Hz = {H60:.3f} ({20 * np.log10(max(H60, 1e-12)):.1f} dB)")
+
+    figs = [plot_input(t, ecg, noisy, fs)]
+    figs += plot_result(t, noisy, filtered, fs, f"Moving average FIR (M = {args.order})")
+    finish(figs, args.save, "ma_fir")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>exp_smoothing_iir.py <span>· 52 lines</span></summary><pre><code>"""
+exp_smoothing_iir.py - exponential smoothing (1st-order IIR) on an ECG with 60 Hz hum
+(Python port of IRR_suvizadoExponencial.m)
+
+What it does
+    Loads 2 s of AHA record 0001 (250 Hz), adds a 0.2-amplitude 60 Hz sine and
+    applies  y[n] = alpha*x[n] + (1 - alpha)*y[n-1],  y[0] = x[0].
+    Small alpha smooths more but lags more and flattens the QRS.
+
+How to run
+    python exp_smoothing_iir.py               alpha = 0.1 (as in the assignment)
+    python exp_smoothing_iir.py --alpha 0.5
+    python exp_smoothing_iir.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+"""
+import argparse
+import numpy as np
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+
+def exp_smoothing(x, alpha):
+    y = np.zeros_like(x)
+    y[0] = x[0]
+    for n in range(1, len(x)):
+        y[n] = alpha * x[n] + (1 - alpha) * y[n - 1]
+    return y
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--alpha", type=float, default=0.1)
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", args.duration)
+    noisy, t = add_hum(ecg, fs)
+    filtered = exp_smoothing(noisy, args.alpha)
+
+    a = args.alpha
+    H60 = abs(a / (1 - (1 - a) * np.exp(-2j * np.pi * 60 / fs)))
+    print(f"alpha = {a}: pole at z = {1 - a:.2f}, gain at 60 Hz = {H60:.3f} ({20 * np.log10(H60):.1f} dB)")
+
+    figs = [plot_input(t, ecg, noisy, fs)]
+    figs += plot_result(t, noisy, filtered, fs, f"Exponential smoothing (alpha = {a})")
+    finish(figs, args.save, "exp_smoothing")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>butterworth_notch.py <span>· 66 lines</span></summary><pre><code>"""
+butterworth_notch.py - Butterworth band-stop (59-61 Hz) on an ECG with 60 Hz hum
+(Python port of Butterworth_IRR.m)
+
+What it does
+    Loads 2 s of AHA record 0001 (250 Hz), adds a 0.2-amplitude 60 Hz sine and
+    removes it with butter(4, [59 61]/(fs/2), 'stop') - an 8th-order band-stop -
+    applied forward and backward (filtfilt, zero phase). Prints the filter as
+    second-order sections and their gain.
+
+How to run
+    python butterworth_notch.py
+    python butterworth_notch.py --order 2 --bandwidth 4
+    python butterworth_notch.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+
+Fix: the MATLAB script printed `sos` and `g` without ever computing them, so it
+stopped with "Unrecognized function or variable 'sos'". They are now computed
+from (b, a) with tf2sos, as the coefficient script did.
+"""
+import argparse
+import numpy as np
+from scipy import signal
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--order", type=int, default=4, help="N passed to butter (band-stop order is 2N)")
+    ap.add_argument("--fc", type=float, default=60.0)
+    ap.add_argument("--bandwidth", type=float, default=2.0)
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", args.duration)
+    noisy, t = add_hum(ecg, fs)
+
+    fc_low = args.fc - args.bandwidth / 2
+    fc_high = args.fc + args.bandwidth / 2
+    b, a = signal.butter(args.order, [fc_low / (fs / 2), fc_high / (fs / 2)], btype="bandstop")
+    filtered = signal.filtfilt(b, a, noisy)
+
+    sos = signal.tf2sos(b, a)
+    g = sos[0, 0]
+    sos_norm = sos.copy(); sos_norm[0, :3] /= g      # MATLAB [sos, g] = tf2sos(b, a) form
+    np.set_printoptions(precision=6, suppress=True)
+    print("SOS matrix:"); print(sos_norm)
+    print("Gain:"); print(g)
+    print(f"Largest pole magnitude: {np.abs(np.roots(a)).max():.6f}")
+    _, h = signal.freqz(b, a, worN=[args.fc], fs=fs)
+    att = -20 * np.log10(max(abs(h[0]), 1e-15))
+    if att &gt; 100:
+        print(f"Attenuation at {args.fc:g} Hz: &gt; 100 dB (a zero of the filter sits on {args.fc:g} Hz)")
+    else:
+        print(f"Attenuation at {args.fc:g} Hz, one pass: {att:.1f} dB (filtfilt doubles it)")
+
+    figs = [plot_input(t, ecg, noisy, fs)]
+    figs += plot_result(t, noisy, filtered, fs, "Butterworth band-stop")
+    finish(figs, args.save, "butterworth")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>chebyshev.py <span>· 68 lines</span></summary><pre><code>"""
+chebyshev.py - Chebyshev type I or type II low-pass (50 Hz) on an ECG with 60 Hz hum
+(Python port of Chebyshev_I.m)
+
+What it does
+    Loads 2 s of AHA record 0001 (250 Hz), adds a 0.2-amplitude 60 Hz sine and
+    filters it with a 4th-order Chebyshev low-pass at 50 Hz, forward and
+    backward (filtfilt, zero phase):
+        type 1: cheby1(4, Rp = 1 dB pass-band ripple, 50 Hz)
+        type 2: cheby2(4, Rs = 40 dB stop-band attenuation, stop band from 50 Hz)
+    The report shows both types.
+
+How to run
+    python chebyshev.py                 type I
+    python chebyshev.py --type 2        type II
+    python chebyshev.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+
+Fixes
+    * The MATLAB script set fs = 500 just before the design, but the record is
+      sampled at 250 Hz, so fc/(fs/2) put the cut-off at 25 Hz instead of 50 Hz.
+    * The file is called Chebyshev_I and its parameter Rp (pass-band ripple),
+      but it called cheby2, whose second argument is the stop-band attenuation:
+      the stop band was only 1 dB down. Type I now uses cheby1 with Rp = 1 dB;
+      type II uses cheby2 with Rs = 40 dB (my value; the original used 1).
+"""
+import argparse
+import numpy as np
+from scipy import signal
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--type", type=int, choices=[1, 2], default=1)
+    ap.add_argument("--order", type=int, default=4)
+    ap.add_argument("--fc", type=float, default=50.0, help="cut-off (type I) or stop-band edge (type II), Hz")
+    ap.add_argument("--rp", type=float, default=1.0, help="type I pass-band ripple (dB)")
+    ap.add_argument("--rs", type=float, default=40.0, help="type II stop-band attenuation (dB)")
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", args.duration)   # fs = 250 Hz, the rate of the record
+    noisy, t = add_hum(ecg, fs)
+
+    if args.type == 1:
+        b, a = signal.cheby1(args.order, args.rp, args.fc / (fs / 2), btype="low")
+        name = f"Chebyshev type I ({args.rp:g} dB ripple)"
+    else:
+        b, a = signal.cheby2(args.order, args.rs, args.fc / (fs / 2), btype="low")
+        name = f"Chebyshev type II ({args.rs:g} dB stop band)"
+    filtered = signal.filtfilt(b, a, noisy)
+
+    print(f"Largest pole magnitude: {np.abs(np.roots(a)).max():.4f}")
+    for f in (10, 25, 40, 50, 60):
+        _, h = signal.freqz(b, a, worN=[f], fs=fs)
+        print(f"|H({f:&gt;2} Hz)| one pass = {20 * np.log10(abs(h[0])):7.2f} dB")
+
+    figs = [plot_input(t, ecg, noisy, fs)]
+    figs += plot_result(t, noisy, filtered, fs, name)
+    finish(figs, args.save, f"chebyshev{args.type}")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>fir_hamming.py <span>· 57 lines</span></summary><pre><code>"""
+fir_hamming.py - windowed-sinc FIR low-pass (Hamming, 89 taps) on an ECG with 60 Hz hum
+(Python port of FIR_VentanaHamming.m)
+
+What it does
+    Loads 2 s of AHA record 0001 (250 Hz), adds a 0.2-amplitude 60 Hz sine and
+    filters it with an 89-tap linear-phase FIR low-pass designed with a Hamming
+    window (MATLAB fir1(88, fc/(fs/2), 'low', hamming(89))), applied causally.
+    The output is delayed by (89-1)/2 = 44 samples (176 ms); the overlay plots
+    shift it back so the two traces line up.
+
+How to run
+    python fir_hamming.py              fc = 50 Hz
+    python fir_hamming.py --fc 60      the original cut-off
+    python fir_hamming.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+
+Fix: the original cut-off was 60 Hz, the very frequency to remove. A window-method
+FIR is -6 dB at its cut-off, so the hum was only halved. With fc = 50 Hz the
+transition band (about 9 Hz wide for 89 Hamming taps) ends before 60 Hz and
+the hum is attenuated by about 63 dB.
+"""
+import argparse
+import numpy as np
+from scipy import signal
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--fc", type=float, default=50.0, help="cut-off (Hz); the original used 60")
+    ap.add_argument("--taps", type=int, default=89)
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", args.duration)
+    noisy, t = add_hum(ecg, fs)
+
+    b = signal.firwin(args.taps, args.fc / (fs / 2), window="hamming")   # = fir1(N-1, Wn, hamming(N))
+    filtered = signal.lfilter(b, 1, noisy)
+    delay = (args.taps - 1) // 2
+
+    for f in sorted({10, 40, args.fc, 60}):
+        _, h = signal.freqz(b, 1, worN=[f], fs=fs)
+        print(f"|H({f:g} Hz)| = {20 * np.log10(abs(h[0])):7.2f} dB")
+    print(f"Group delay: {delay} samples = {1000 * delay / fs:.0f} ms")
+
+    figs = [plot_input(t, ecg, noisy, fs)]
+    figs += plot_result(t, noisy, filtered, fs, f"FIR Hamming window ({args.taps} taps, {args.fc:g} Hz)", shift=delay)
+    finish(figs, args.save, "fir_hamming")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>biquad_notch_ecg.py <span>· 76 lines</span></summary><pre><code>"""
+biquad_notch_ecg.py - the microcontroller's 60 Hz biquad notch tested on a real ECG
+(Python port of ECG60.m)
+
+What it does
+    Takes the two biquad sections of the 60 Hz notch (designed for fs = 500 Hz
+    and used on the microcontroller), runs them in cascade, causally, on AHA
+    record 0001 with a 0.2-amplitude 60 Hz sine added, and plots the result.
+
+How to run
+    python biquad_notch_ecg.py                  2 s, as in the original
+    python biquad_notch_ecg.py --duration 8     long enough to see the notch settle
+    python biquad_notch_ecg.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+
+Fixes
+    * The record is sampled at 250 Hz, but the script set fs = 500 (the rate the
+      coefficients were designed for), so the ECG played at double speed. The
+      record is now resampled to 500 Hz first (scipy.signal.resample_poly).
+    * linspace(0, 2, 1000) made the hum 60.06 Hz instead of 60 Hz. This notch is
+      only about 0.35 Hz wide, so that was enough to drop its attenuation from
+      37 dB to 13 dB. The time axis is now n/fs.
+    * The figure title said "Filtro de Media Movil FIR" (copied from another script).
+"""
+import argparse
+import numpy as np
+from scipy import signal
+from ecg_common import load_ecg, add_hum, plot_input, plot_result, finish
+
+# Notch coefficients, MCU convention: y = b0 x + b1 x1 + b2 x2 + a1 y1 + a2 y2
+b0_1, b1_1, b2_1 = 0.9969833987043458, -1.453885563992101, 0.9969833987043456
+a1_1, a2_1 = 1.4540137857867534, -0.9969785510519775
+b0_2, b1_2, b2_2 = 1, -1.458284627288211, 0.9999999999999998
+a1_2, a2_2 = 1.458149770368452, -0.9969882464010507
+
+# MATLAB: [b1, a1] = deal([b0_1 b1_1 b2_1], [1 -a1_1 -a2_1]) - the signs flip for filter()
+b1, a1 = [b0_1, b1_1, b2_1], [1, -a1_1, -a2_1]
+b2, a2 = [b0_2, b1_2, b2_2], [1, -a1_2, -a2_2]
+
+FS = 500  # rate the coefficients were designed for
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--duration", type=float, default=2.0, help="seconds (the record has 10)")
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg250, fs_rec = load_ecg("aha0001", args.duration)
+    ecg = signal.resample_poly(ecg250, FS // fs_rec, 1)     # 250 Hz -&gt; 500 Hz
+    noisy, t = add_hum(ecg, FS)
+
+    stage1 = signal.lfilter(b1, a1, noisy)
+    filtered = signal.lfilter(b2, a2, stage1)
+
+    sos = np.array([b1 + a1, b2 + a2], dtype=float)
+    p = np.concatenate([np.roots(a1), np.roots(a2)])
+    print(f"Largest pole magnitude: {abs(p).max():.6f}")
+    for f in (59.5, 59.9, 60.0, 60.06, 60.1, 60.5):
+        _, h = signal.sosfreqz(sos, worN=[f], fs=FS)
+        print(f"|H({f:6.2f} Hz)| = {20 * np.log10(abs(h[0])):7.2f} dB")
+    hum = 0.2 * np.sin(2 * np.pi * 60 * t)
+    res = signal.sosfilt(sos, hum)
+    for k in range(int(args.duration)):
+        seg = res[k * FS:(k + 1) * FS]
+        print(f"residual hum, second {k}-{k + 1}: peak {abs(seg).max():.3f} (input 0.200)")
+
+    figs = [plot_input(t, ecg, noisy, FS)]
+    figs += plot_result(t, noisy, filtered, FS, "Biquad notch 60 Hz (2 sections)")
+    finish(figs, args.save, "biquad_notch")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>compare_filters.py <span>· 109 lines</span></summary><pre><code>"""
+compare_filters.py - side-by-side check of every filter in the bench (added for the portfolio)
+
+What it does
+    Uses the same filters and parameters as the individual scripts and, for each one:
+        * plots the effective magnitude response (squared for filtfilt, which runs twice)
+        * checks stability (largest pole magnitude)
+        * measures how much of the 60 Hz hum is left (filter the hum alone)
+        * measures how much the ECG itself is changed (filter the clean ECG:
+          R-peak height kept and RMS difference)
+    Because the filters are linear, filtering the hum and the ECG separately
+    gives exactly the two parts of filtering their sum.
+
+How to run
+    python compare_filters.py              show the figure and print the table
+    python compare_filters.py --save out/
+
+Inputs
+    data/0001m.mat (PhysioNet AHA Database sample record, see README).
+"""
+import argparse
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+from ecg_common import load_ecg, time_axis, finish
+from ma_fir import moving_average
+from exp_smoothing_iir import exp_smoothing
+from biquad_notch_ecg import b1, a1, b2, a2
+
+
+def build(fs):
+    """name -&gt; (b, a, how) ; how = 'causal' or 'filtfilt'."""
+    M = 4
+    f = {}
+    f["Moving average, M = 4"] = (np.ones(M) / M, [1.0], "causal")
+    f["Exponential smoothing, alpha = 0.1"] = ([0.1], [1, -0.9], "causal")
+    b, a = signal.butter(4, [59 / (fs / 2), 61 / (fs / 2)], btype="bandstop")
+    f["Butterworth band-stop 59-61 Hz (filtfilt)"] = (b, a, "filtfilt")
+    b, a = signal.cheby1(4, 1, 50 / (fs / 2))
+    f["Chebyshev I, 50 Hz, 1 dB (filtfilt)"] = (b, a, "filtfilt")
+    b, a = signal.cheby2(4, 40, 50 / (fs / 2))
+    f["Chebyshev II, 50 Hz, 40 dB (filtfilt)"] = (b, a, "filtfilt")
+    f["FIR Hamming, 89 taps, 50 Hz"] = (signal.firwin(89, 50 / (fs / 2), window="hamming"), [1.0], "causal")
+    return f
+
+
+def run(b, a, how, x):
+    return signal.filtfilt(b, a, x) if how == "filtfilt" else signal.lfilter(b, a, x)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--save", help="folder to save the figure instead of showing it")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("aha0001", 10.0)           # the whole 10 s record, 250 Hz
+    t = time_axis(len(ecg), fs)
+    hum = 0.2 * np.sin(2 * np.pi * 60 * t)
+    # Measure between 2 s and 8 s: causal filters start up at the beginning and
+    # filtfilt also has a transient at the end, where its backward pass starts.
+    mid = slice(2 * fs, 8 * fs)
+
+    rows = []
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    for name, (b, a, how) in build(fs).items():
+        w, h = signal.freqz(b, a, worN=4096, fs=fs)
+        mag = np.abs(h) ** (2 if how == "filtfilt" else 1)
+        ax.plot(w, 20 * np.log10(np.maximum(mag, 1e-8)), label=name)
+        pole = np.abs(np.roots(a)).max() if len(a) &gt; 1 else 0.0
+        delay = (len(b) - 1) // 2 if name.startswith("FIR") else 0
+        y_hum = run(b, a, how, hum)[mid]
+        y_ecg = run(b, a, how, ecg)
+        y_ecg = np.roll(y_ecg, -delay)            # line the FIR output up with its input
+        seg = mid
+        rows.append((name, pole,
+                     20 * np.log10(np.sqrt(np.mean(y_hum ** 2)) / (0.2 / np.sqrt(2))),
+                     y_ecg[seg].max() / ecg[seg].max(),
+                     np.sqrt(np.mean((y_ecg[seg] - ecg[seg]) ** 2))))
+
+    # The microcontroller notch runs at 500 Hz: record resampled, same measures.
+    ecg5 = signal.resample_poly(ecg, 2, 1); fs5 = 2 * fs
+    t5 = time_axis(len(ecg5), fs5); hum5 = 0.2 * np.sin(2 * np.pi * 60 * t5)
+    sos = np.array([b1 + a1, b2 + a2], dtype=float)
+    w, h = signal.sosfreqz(sos, worN=16384, fs=fs5)
+    ax.plot(w, 20 * np.log10(np.maximum(np.abs(h), 1e-8)), "k--", label="Biquad notch (MCU coefficients, 500 Hz)")
+    s5 = 6 * fs5                                  # this notch needs about 6 s to settle
+    y_hum = signal.sosfilt(sos, hum5)[s5:]
+    y_ecg = signal.sosfilt(sos, ecg5)
+    rows.append(("Biquad notch, 500 Hz (after 6 s)",
+                 max(np.abs(np.roots(a1)).max(), np.abs(np.roots(a2)).max()),
+                 20 * np.log10(np.sqrt(np.mean(y_hum ** 2)) / (0.2 / np.sqrt(2))),
+                 y_ecg[s5:].max() / ecg5[s5:].max(),
+                 np.sqrt(np.mean((y_ecg[s5:] - ecg5[s5:]) ** 2))))
+
+    ax.axvline(60, color="grey", lw=0.8)
+    ax.set_xlim(0, 125); ax.set_ylim(-80, 5)
+    ax.set_xlabel("Frequency (Hz)"); ax.set_ylabel("Effective gain (dB)")
+    ax.set_title("Filters of the bench (fs = 250 Hz unless noted)")
+    ax.grid(True); ax.legend(fontsize=8, loc="lower left")
+    fig.tight_layout()
+
+    print(f"{'filter':44s} {'max|pole|':&gt;9s} {'hum left':&gt;9s} {'R peak':&gt;7s} {'RMS diff':&gt;8s}")
+    for name, pole, hum_db, rpk, rms in rows:
+        print(f"{name:44s} {pole:9.4f} {hum_db:7.1f}dB {100 * rpk:6.0f}% {rms:8.3f}")
+    finish([fig], args.save, "compare")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>notch_biquad_coeffs.py <span>· 54 lines</span></summary><pre><code>"""
+notch_biquad_coeffs.py - Butterworth 60 Hz band-stop split into biquads, coefficients printed
+(Python port of hhhhhhhhhh.m)
+
+What it does
+    Designs butter(order/2, [59 61]/(fs/2), 'stop') - a 4th-order band-stop - at
+    fs = 250 Hz, splits it into two second-order sections with tf2sos and prints
+    the coefficients of each stage with the overall gain folded into stage 1,
+    ready to copy into a microcontroller biquad routine.
+
+How to run
+    python notch_biquad_coeffs.py
+    python notch_biquad_coeffs.py --fs 500
+
+Inputs
+    None.
+"""
+import argparse
+import numpy as np
+from scipy import signal
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--fs", type=float, default=250.0)
+    ap.add_argument("--fc", type=float, default=60.0)
+    ap.add_argument("--bandwidth", type=float, default=2.0)
+    ap.add_argument("--order", type=int, default=4)
+    args = ap.parse_args()
+
+    fs = args.fs
+    fc_low = args.fc - args.bandwidth / 2    # 59 Hz
+    fc_high = args.fc + args.bandwidth / 2   # 61 Hz
+    b, a = signal.butter(args.order // 2, [fc_low / (fs / 2), fc_high / (fs / 2)], btype="bandstop")
+
+    sos = signal.tf2sos(b, a)
+    g = sos[0, 0]
+    sos[0, :3] /= g                           # MATLAB [sos, g] = tf2sos(b, a)
+
+    stages = [
+        ("bq1", sos[0, :3] * g, sos[0, 4:]),  # gain folded into the first stage
+        ("bq2", sos[1, :3], sos[1, 4:]),
+    ]
+    print(f"fs = {fs:g} Hz, stop band {fc_low:g}-{fc_high:g} Hz, gain g = {g:.10f}")
+    for name, bb, aa in stages:
+        print(f"{name}_b0 = {bb[0]:.10f}; {name}_b1 = {bb[1]:.10f}; {name}_b2 = {bb[2]:.10f};")
+        print(f"{name}_a1 = {aa[0]:.10f}; {name}_a2 = {aa[1]:.10f};   "
+              f"(MATLAB/SciPy sign; on the MCU use y += {-aa[0]:.10f}*y1 + {-aa[1]:.10f}*y2)")
+    p = np.concatenate([np.roots([1, *s[4:]]) for s in sos])
+    print(f"Largest pole magnitude: {abs(p).max():.6f}")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>ecg_wander_ma.py <span>· 61 lines</span></summary><pre><code>"""
+ecg_wander_ma.py - first look: ECG + slow baseline wander, smoothed with a 10-point moving average
+(Python port of ECG.m)
+
+What it does
+    Loads 2 s of ECG-ID record 1 (500 Hz), z-scores it, adds a slow sinusoidal
+    baseline wander (0.9 * sin(2*pi*k/3 + pi/2) with k = -2..2, i.e. about
+    0.67 Hz over the 2 s) and applies a 10-point moving average with
+    filter(ones(1,10)/10, 1, x). Plots the signals and their spectra.
+    A moving average is a low-pass filter, so it smooths the trace but leaves
+    the sub-1 Hz wander in place; the later scripts of the assignment switch to
+    60 Hz hum, which a low-pass can remove.
+
+How to run
+    python ecg_wander_ma.py
+    python ecg_wander_ma.py --n 20 --save out/
+
+Inputs
+    data/rec_1m.mat (PhysioNet ECG-ID Database, see README).
+
+Fixes
+    * The time axis was linspace(-2, 10, N): 12 "seconds" for 2 s of data. It is now n/fs.
+    * The "filtered" spectrum was computed from the FFT of the clean ECG
+      (ECG_fft_2) instead of the filtered one (ECF_F1). It now shows the filtered signal.
+"""
+import argparse
+import numpy as np
+from scipy import signal
+from ecg_common import load_ecg, time_axis, plot_input, plot_result, finish
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--n", type=int, default=10, help="moving-average length")
+    ap.add_argument("--duration", type=float, default=2.0)
+    ap.add_argument("--save", help="folder to save the figures instead of showing them")
+    args = ap.parse_args()
+
+    ecg, fs = load_ecg("ecgid_rec1", args.duration)
+    N = len(ecg)
+    t = time_axis(N, fs)
+
+    k = np.linspace(-2, 2, N)
+    mk = 0.9 * np.sin((2 * np.pi * k) / 3 + np.pi / 2)    # baseline wander, as in ECG.m
+    noisy = ecg + mk
+
+    b = np.ones(args.n) / args.n                            # moving-average FIR
+    filtered = signal.lfilter(b, 1, noisy)
+
+    f_w = (4 / 3) / args.duration
+    print(f"Wander frequency: {f_w:.2f} Hz; moving-average gain there: "
+          f"{abs(np.sum(b * np.exp(-2j * np.pi * f_w / fs * np.arange(args.n)))):.3f}")
+
+    figs = [plot_input(t, ecg, noisy, fs, f_max=60, noise="baseline wander")]
+    figs += plot_result(t, noisy, filtered, fs, f"Moving average FIR (n = {args.n})",
+                        f_max=60, noise="baseline wander")
+    finish(figs, args.save, "wander_ma")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>ecg_spectrum.py <span>· 55 lines</span></summary><pre><code>"""
+ecg_spectrum.py - an ECG record and its magnitude spectrum
+(Python port of jjjj.m)
+
+What it does
+    Plots the first 5 s of ECG-ID record 1 and the magnitude of its FFT up to fs/2.
+
+How to run
+    python ecg_spectrum.py
+    python ecg_spectrum.py --seconds 10 --save out/
+
+Inputs
+    data/rec_1m.mat (PhysioNet ECG-ID Database, see README).
+
+Fix: the MATLAB script used fs = 250, but ECG-ID records are sampled at 500 Hz,
+so it took 10 s of signal for "5 s" and every frequency read half its true value.
+"""
+import argparse
+import numpy as np
+import matplotlib.pyplot as plt
+import scipy.io as sio
+from ecg_common import DATA, finish
+
+FS = 500  # ECG-ID Database sampling rate
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("--seconds", type=float, default=5.0)
+    ap.add_argument("--save", help="folder to save the figure instead of showing it")
+    args = ap.parse_args()
+
+    y = sio.loadmat(DATA / "rec_1m.mat")["val"].astype(float).T / 200   # adu -&gt; mV (gain 200)
+    segment = y[: int(args.seconds * FS), 0]
+
+    N = len(segment)
+    Y = np.fft.fft(segment)
+    f = np.arange(N) * (FS / N)
+    mag = np.abs(Y) / N
+
+    fig, ax = plt.subplots(2, 1, figsize=(10, 7))
+    ax[0].plot(np.arange(N) / FS, segment)
+    ax[0].set_title(f"ECG signal (first {args.seconds:g} seconds)")
+    ax[0].set_xlabel("Time [s]"); ax[0].set_ylabel("Amplitude [mV]")
+    ax[1].plot(f[: N // 2], mag[: N // 2])
+    ax[1].set_title("Magnitude spectrum of the ECG")
+    ax[1].set_xlabel("Frequency [Hz]"); ax[1].set_ylabel("Magnitude")
+    for a in ax:
+        a.grid(True)
+    fig.tight_layout()
+    finish([fig], args.save, "spectrum")
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

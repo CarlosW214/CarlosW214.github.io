@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biquad filter cascades · Carlos Lerdo</title>
+<meta name="description" content="ECG, EMG and EEG filters written as cascades of second-order sections, run sample by sample the way a microcontroller does, and checked against SciPy.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Biquad filter cascades for ECG, EMG and EEG</h1>
+  <p class="tagline">Filters written as chains of second-order sections and run one sample at a time, the way a microcontroller does, then checked against SciPy.</p>
+  <p class="meta"><span class="badge">Coursework</span> Jun–Jul 2025 · Biological Signal Processing, UPIITA-IPN · Stack: Python, NumPy, SciPy, Matplotlib</p>
+
+  <figure>
+    <img src="../img/dsp-biquad-filters-responses.png" width="1150" height="360" alt="Three gain plots on a logarithmic frequency axis. ECG: band-pass from 0.99 to 100 Hz with a narrow notch at 60 Hz. EMG: band-pass from 20 to 150 Hz with the same notch. EEG: band-pass from 6 to 20 Hz with 16.9 dB of gain.">
+    <figcaption>Frequency response of the three chains, computed from the coefficients as written.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>3</b><span>filter chains: ECG, EMG, EEG</span></li>
+    <li><b>0.99–100 Hz</b><span>ECG band, −37 dB at 60 Hz</span></li>
+    <li><b>20–150 Hz</b><span>EMG band, same notch</span></li>
+    <li><b>1e-13</b><span>difference between the sample loop and SciPy</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The filters for the ECG, EMG and EEG channels were written as cascades of biquads (second-order IIR sections), the usual way to run an IIR filter on a microcontroller: each section needs five coefficients and four stored values, and a chain of low-order sections stays numerically well behaved where one high-order polynomial does not. The scripts on this page run those difference equations in Python on synthetic test signals, plot the output and its spectrum, and check the response and the poles of each cascade.</p>
+
+  <h2>My part</h2>
+  <p>These are the test and design scripts from my course folder. The cleaned versions keep the coefficients, the structure and the test signals of the originals; the problems found while checking them are fixed and listed under Results.</p>
+
+  <h2>How it works</h2>
+  <h3>One section, one sample</h3>
+  <p>Each biquad is the difference equation below. The coefficients a1 and a2 are stored with the sign already flipped, so they are added; SciPy and MATLAB subtract them. To analyse a section with <code>scipy.signal</code> it becomes the row <code>[b0,&nbsp;b1,&nbsp;b2,&nbsp;1,&nbsp;−a1,&nbsp;−a2]</code>.</p>
+  <pre><code>y[n] = b0·x[n] + b1·x[n−1] + b2·x[n−2] + a1·y[n−1] + a2·y[n−2]</code></pre>
+  <p>A cascade feeds the output of one section into the next. Running the Python loop and <code>scipy.signal.sosfilt</code> (with the converted rows) on the same random input gives outputs that agree to 1e-13, so the loop and the analysis describe the same filter.</p>
+
+  <h3>The chains</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Chain</th><th>Script</th><th>fs (Hz)</th><th>Sections</th><th>−3 dB band (Hz)</th><th>Largest |pole|</th></tr>
+      <tr><td>ECG</td><td><code>biquad_ecg.py</code></td><td>500</td><td>2 band-pass + 2 notch</td><td>0.99–100</td><td>0.9985</td></tr>
+      <tr><td>EMG</td><td><code>biquad_emg.py</code></td><td>500</td><td>4 band-pass + 2 notch</td><td>20–150</td><td>0.9985</td></tr>
+      <tr><td>EEG</td><td><code>biquad_eeg.py</code></td><td>250</td><td>4 band-pass</td><td>6–20</td><td>0.968</td></tr>
+      <tr><td>Test</td><td><code>sos_analysis.py</code></td><td>1000</td><td>4 band-pass</td><td>4–100</td><td>0.991</td></tr>
+    </table>
+  </div>
+  <p>The ECG and EMG chains share the same two-section 60 Hz notch (−37 dB at 60 Hz). The EEG cascade also has a gain of 16.9 dB in its band.</p>
+  <p>Each test script builds a signal from sines inside and outside the band, runs it through the cascade sample by sample, and plots the input, the output, the output spectrum, the frequency response and the poles. For the ECG chain the test signal is 2 Hz (to keep), 60 Hz (mains) and 200 Hz (to remove):</p>
+  <figure>
+    <img src="../img/dsp-biquad-filters-ecg-test.png" width="1100" height="360" alt="Left: 0.6 s of the noisy test signal in grey and the output in blue, a clean 2 Hz sine. Right: spectra of the last 4 s: the 60 Hz line is gone and the 200 Hz line is 25 dB down.">
+    <figcaption>ECG chain on its test signal. The spectrum uses the last 4 s, after the notch has settled.</figcaption>
+  </figure>
+
+  <h3>Design and analysis</h3>
+  <p><code>notch_design.py</code> designs a 59–61 Hz Butterworth band-stop with SciPy and prints its sections in both sign conventions. The notch used in the chains is narrower than this design (−3 dB from about 59.81 to 60.15 Hz); the script that produced those coefficients is not in the folder. <code>sos_analysis.py</code> takes a 4-biquad band-pass and plots its impulse response, magnitude, phase, poles, −3 dB edges and group delay, and <code>eeg_order_compare.py</code> compares Butterworth alpha-band (8–13 Hz) filters of order 4, 6 and 9.</p>
+
+  <h2>Results</h2>
+  <p>Checked against SciPy, the ECG and EMG chains pass their bands at 0 dB and take the 60 Hz line down by 37 dB once the notch has settled. The checks also turned up problems in several course scripts (<a href="../code/dsp-biquad-filters/README.md">full list of fixes</a>):</p>
+  <figure>
+    <img src="../img/dsp-biquad-filters-pitfalls.png" width="1100" height="420" alt="Left: poles of the same four biquads plotted twice; with the coefficients pasted as written, four poles lie outside the unit circle, between −1.35 and −2.39; with the signs flipped, all are inside. Right: alpha-band responses; order 4 and order 9 designed as sections are clean band-passes, order 9 designed as one (b, a) polynomial is flat at zero.">
+    <figcaption>Two pitfalls: the sign convention (left) and a narrow filter designed as one polynomial (right).</figcaption>
+  </figure>
+  <ul>
+    <li><b>Sign convention.</b> <code>PassBandV1.py</code> pasted a1 and a2 from the microcontroller convention straight into SciPy rows: four poles outside the unit circle, an output that grew without bound and a crash when plotting. The rows are now <code>[b0,&nbsp;b1,&nbsp;b2,&nbsp;1,&nbsp;−a1,&nbsp;−a2]</code>; all poles are inside (largest 0.991) and the band is 4–100 Hz. The script also called <code>signal.sosgroupdelay</code>, which SciPy does not have; the group delay is now summed over the sections.</li>
+    <li><b>Wrong index.</b> In an earlier version of the ECG chain (<code>Nochtorder_IIR.py</code>), the first band-pass section took its feedback from the notch's output (<code>y[i-2]</code> instead of <code>Y_f1[i-2]</code>). That left 0.035 of the 60 Hz line instead of 0.0136, and passed 0.54 at 100 Hz instead of 0.707 (−3 dB). <code>Filter_1f.py</code>, the version published here, has the right indices.</li>
+    <li><b>Aliased test tone.</b> The ECG test signal had a 290 Hz component, above the 250 Hz Nyquist frequency, so it showed up at 210 Hz. It is now 200 Hz.</li>
+    <li><b>Sampling rate.</b> <code>EEGFiltros_2.py</code> used fs = 2500 Hz. At that rate the EEG biquads pass 60–200 Hz and remove the 8–13 Hz test tones, which is why its plots had been commented out. At 250 Hz, the rate of the live EEG monitor, the band is 6–20 Hz and the test tones pass.</li>
+    <li><b>One polynomial vs sections.</b> <code>filtros_eeg.py</code> designed the narrow alpha band-pass as a single (b, a) polynomial: order 6 already has a pole outside the unit circle (|p| = 1.002) and order 9 gives a meaningless curve. Designed and evaluated as sections, all three are proper band-passes.</li>
+    <li><b>Comments and plots.</b> The ECG and EMG scripts said "Band Pass 0.1 Hz – 100 Hz"; the coefficients give 0.99–100 Hz (ECG) and 20–150 Hz (EMG). The comments were corrected and the coefficients kept. Their "frequency response" plot was the FFT of the output; the real response of the cascade and its poles were added.</li>
+  </ul>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Keep the coefficients in one file, written by the design script, instead of pasting them into every test: the band edges in the comments had drifted away from the coefficients (0.1 Hz written, 0.99 Hz real).</li>
+      <li>Check the poles every time coefficients move from one tool or sign convention to another.</li>
+      <li>Design narrow filters directly as second-order sections; one high-order polynomial loses the precision it needs.</li>
+      <li>Make the tests measure instead of only plotting: the steady-state gain at each test tone, compared with what the design promises.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of my course scripts. No hardware or data files are needed: each script builds its own test signal and opens its figures.</p>
+  <ul class="files">
+    <li><a href="../code/dsp-biquad-filters/biquad_ecg.py">biquad_ecg.py</a> · ECG chain: band-pass + 60 Hz notch, fs = 500 Hz (from Filter_1f.py)</li>
+    <li><a href="../code/dsp-biquad-filters/biquad_emg.py">biquad_emg.py</a> · EMG chain: band-pass 20–150 Hz + 60 Hz notch (from Filter_1femg.py)</li>
+    <li><a href="../code/dsp-biquad-filters/biquad_eeg.py">biquad_eeg.py</a> · EEG band-pass biquads vs a SciPy Butterworth (from EEGFiltros_2.py)</li>
+    <li><a href="../code/dsp-biquad-filters/notch_design.py">notch_design.py</a> · 59–61 Hz band-stop design printed as biquads (from butterwortvh.py)</li>
+    <li><a href="../code/dsp-biquad-filters/sos_analysis.py">sos_analysis.py</a> · full check of a 4-biquad band-pass (from PassBandV1.py)</li>
+    <li><a href="../code/dsp-biquad-filters/eeg_order_compare.py">eeg_order_compare.py</a> · alpha band-pass of order 4, 6 and 9 (from filtros_eeg.py)</li>
+    <li><a href="../code/dsp-biquad-filters/README.md">README.md</a> · how to run, measured responses, full list of fixes</li>
+  </ul>
+  <details class="code"><summary>biquad_ecg.py <span>· 118 lines</span></summary><pre><code>"""
+biquad_ecg.py - ECG filter chain built from cascaded biquads (fs = 500 Hz)
+
+What it does
+    Runs the ECG-channel coefficients through the same difference equation a
+    microcontroller would use, one sample at a time:
+        1. band-pass  : 2nd-order low-pass (fc = 100 Hz) + 2nd-order high-pass (fc ~ 1 Hz)
+        2. 60 Hz notch: two biquads (mains hum)
+    A synthetic test signal (2 Hz + 60 Hz + 200 Hz sines) is filtered, and the
+    script plots the signals, their spectra and the response of the cascade.
+
+How to run
+    python biquad_ecg.py          (needs numpy, scipy, matplotlib)
+
+Inputs
+    None. The test signal is generated inside the script.
+
+Coefficient convention (used in every file of this folder)
+    y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] + a1*y[n-1] + a2*y[n-2]
+    a1 and a2 already carry the minus sign, so they are ADDED. To use them in
+    SciPy (which subtracts), each section becomes [b0, b1, b2, 1, -a1, -a2].
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+from scipy.fft import fft, fftfreq
+
+fs = 500  # sampling rate (Hz)
+
+# Each section: (b0, b1, b2, a1, a2)
+# ---- 60 Hz notch (2 biquads) ----
+notch = [
+    (0.9969833987043458, -1.453885563992101, 0.9969833987043456, 1.4540137857867534, -0.9969785510519775),
+    (1, -1.458284627288211, 1, 1.458149770368452, -0.9969882464010507),
+]
+
+# ---- Band-pass ----
+band_pass = [
+    # low-pass section, -3 dB at 100 Hz
+    (0.20337903803742158, 0.40675807607484316, 0.20337903803742158, 0.3804202816923965, -0.20130955985178497),
+    # high-pass section, -3 dB at ~1 Hz (the original comment said 0.1 Hz,
+    # but at fs = 500 Hz these coefficients give 0.99 Hz)
+    (1, -2, 1, 1.9824091933665842, -0.982565238966184),
+]
+
+
+def biquad(x, b0, b1, b2, a1, a2):
+    """One second-order section, sample by sample (same form as on the MCU)."""
+    y = np.zeros_like(x)
+    for i in range(2, len(x)):
+        y[i] = a1 * y[i-1] + a2 * y[i-2] + b0 * x[i] + b1 * x[i-1] + b2 * x[i-2]
+    return y
+
+
+def cascade(x, sections):
+    """Feed x through each biquad in turn."""
+    for s in sections:
+        x = biquad(x, *s)
+    return x
+
+
+def as_sos(sections):
+    """MCU-convention sections -&gt; SciPy SOS array (only for analysis/plots)."""
+    return np.array([[b0, b1, b2, 1.0, -a1, -a2] for b0, b1, b2, a1, a2 in sections])
+
+
+def generate_test_signal(fs, duration):
+    t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+    # 2 Hz (in band), 60 Hz (mains hum), 200 Hz (above the 100 Hz cut-off).
+    # The original used 290 Hz, which is above Nyquist (250 Hz) and showed up aliased at 210 Hz.
+    freqs = [2, 60, 200]
+    signal_out = np.zeros_like(t)
+    for freq in freqs:
+        signal_out += 1 * np.sin(2 * np.pi * freq * t)
+    return t, signal_out
+
+
+def spectral_analysis(x, fs):
+    n = len(x)
+    yf = fft(x)
+    xf = fftfreq(n, 1 / fs)[:n // 2]
+    return xf, 2.0 / n * np.abs(yf[0:n // 2])
+
+
+if __name__ == "__main__":
+    t, test_signal = generate_test_signal(fs, 4)
+
+    y = cascade(test_signal, band_pass)        # 1. band-pass
+    Signal_filtered = cascade(y, notch)        # 2. 60 Hz notch
+
+    Original_freq, mag_og = spectral_analysis(test_signal, fs)
+    Freq_y, mag_filt = spectral_analysis(Signal_filtered, fs)
+
+    # Frequency response and poles of the whole cascade
+    sos = as_sos(band_pass + notch)
+    poles = np.concatenate([np.roots(s[3:]) for s in sos])
+    print(f"Largest pole magnitude: {abs(poles).max():.6f} (stable if &lt; 1)")
+    for f in (0.1, 1, 60, 100, 200):
+        _, h = signal.sosfreqz(sos, worN=[f], fs=fs)
+        print(f"|H({f:&gt;5} Hz)| = {20 * np.log10(abs(h[0])):7.2f} dB")
+    w, h = signal.sosfreqz(sos, worN=8192, fs=fs)
+
+    fig, ax = plt.subplots(3, 2, figsize=(12, 9))
+    ax[0, 0].plot(t, test_signal); ax[0, 0].set_title("Original signal")
+    ax[0, 1].plot(t, Signal_filtered); ax[0, 1].set_title("Filtered signal")
+    ax[1, 0].plot(Original_freq, mag_og); ax[1, 0].set_title("FFT original")
+    ax[1, 1].plot(Freq_y, mag_filt); ax[1, 1].set_title("FFT filtered")
+    for a in ax[0]: a.set_xlabel("Time (s)")
+    for a in ax[1]: a.set_xlabel("Frequency (Hz)")
+    ax[2, 0].semilogx(w[1:], 20 * np.log10(np.maximum(abs(h[1:]), 1e-10)))
+    ax[2, 0].set_ylim(-60, 5); ax[2, 0].set_title("Cascade magnitude response")
+    ax[2, 0].set_xlabel("Frequency (Hz)"); ax[2, 0].set_ylabel("dB")
+    ax[2, 1].plot(np.real(poles), np.imag(poles), 'rx')
+    ax[2, 1].add_patch(plt.Circle((0, 0), 1, fill=False, ls='--'))
+    ax[2, 1].set_aspect('equal'); ax[2, 1].set_title("Poles (unit circle dashed)")
+    for a in ax.flat: a.grid(True)
+    plt.tight_layout()
+    plt.show()</code></pre></details>
+  <details class="code"><summary>biquad_emg.py <span>· 111 lines</span></summary><pre><code>"""
+biquad_emg.py - EMG filter chain built from cascaded biquads (fs = 500 Hz)
+
+What it does
+    Same idea as biquad_ecg.py, with the EMG-channel coefficients:
+        1. band-pass 20-150 Hz: 4 biquads (4th-order low-pass + 4th-order high-pass)
+        2. 60 Hz notch: the same two biquads used for ECG
+    Filters a synthetic test signal with components at 20, 60 and 150 Hz
+    (the two band edges and the mains hum) and plots signals, spectra and the
+    response of the cascade.
+
+How to run
+    python biquad_emg.py          (needs numpy, scipy, matplotlib)
+
+Inputs
+    None. The test signal is generated inside the script.
+
+Coefficients: y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] + a1*y[n-1] + a2*y[n-2]
+(a1, a2 are added; see biquad_ecg.py).
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+from scipy.fft import fft, fftfreq
+
+fs = 500  # sampling rate (Hz)
+
+# ---- 60 Hz notch (2 biquads) ----
+notch = [
+    (0.9969833987043458, -1.453885563992101, 0.9969833987043456, 1.4540137857867534, -0.9969785510519775),
+    (1, -1.458284627288211, 1, 1.458149770368452, -0.9969882464010507),
+]
+
+# ---- Band-pass 20-150 Hz (the original comment said "0.1-100 Hz", copied from the ECG file) ----
+band_pass = [
+    # low-pass part
+    (0.4252493829504296, 0.8504987659008592, 0.4252493829504296, -0.15843113946833307, -0.06876726364218623),
+    (0.5, 1, 0.5, -0.44444110614200083, -0.5271887004401509),
+    # high-pass part
+    (1, -2, 1, 1.519960669938587, -0.5897014558045631),
+    (0.5, -1, 0.5, 1.7879988626196384, -0.8483738255265288),
+]
+
+
+def biquad(x, b0, b1, b2, a1, a2):
+    """One second-order section, sample by sample (same form as on the MCU)."""
+    y = np.zeros_like(x)
+    for i in range(2, len(x)):
+        y[i] = a1 * y[i-1] + a2 * y[i-2] + b0 * x[i] + b1 * x[i-1] + b2 * x[i-2]
+    return y
+
+
+def cascade(x, sections):
+    for s in sections:
+        x = biquad(x, *s)
+    return x
+
+
+def as_sos(sections):
+    return np.array([[b0, b1, b2, 1.0, -a1, -a2] for b0, b1, b2, a1, a2 in sections])
+
+
+def generate_test_signal(fs, duration):
+    t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+    freqs = [20, 60, 150]
+    signal_out = np.zeros_like(t)
+    for freq in freqs:
+        signal_out += 1 * np.sin(2 * np.pi * freq * t)
+    return t, signal_out
+
+
+def spectral_analysis(x, fs):
+    n = len(x)
+    yf = fft(x)
+    xf = fftfreq(n, 1 / fs)[:n // 2]
+    return xf, 2.0 / n * np.abs(yf[0:n // 2])
+
+
+if __name__ == "__main__":
+    t, test_signal = generate_test_signal(fs, 3)
+
+    y_f2 = cascade(test_signal, band_pass)       # band-pass first
+    Signal_filtered = cascade(y_f2, notch)       # then the 60 Hz notch
+
+    Original_freq, mag_og = spectral_analysis(test_signal, fs)
+    Freq_y, mag_filt = spectral_analysis(Signal_filtered, fs)
+
+    sos = as_sos(band_pass + notch)
+    poles = np.concatenate([np.roots(s[3:]) for s in sos])
+    print(f"Largest pole magnitude: {abs(poles).max():.6f} (stable if &lt; 1)")
+    for f in (10, 20, 60, 150, 200):
+        _, h = signal.sosfreqz(sos, worN=[f], fs=fs)
+        print(f"|H({f:&gt;3} Hz)| = {20 * np.log10(abs(h[0])):7.2f} dB")
+    w, h = signal.sosfreqz(sos, worN=8192, fs=fs)
+
+    fig, ax = plt.subplots(3, 2, figsize=(12, 9))
+    ax[0, 0].plot(t, test_signal); ax[0, 0].set_title("Original signal")
+    ax[0, 1].plot(t, Signal_filtered); ax[0, 1].set_title("Filtered signal")
+    ax[1, 0].plot(Original_freq, mag_og); ax[1, 0].set_title("FFT original")
+    ax[1, 1].plot(Freq_y, mag_filt); ax[1, 1].set_title("FFT filtered")
+    for a in ax[0]: a.set_xlabel("Time (s)")
+    for a in ax[1]: a.set_xlabel("Frequency (Hz)")
+    ax[2, 0].plot(w, 20 * np.log10(np.maximum(abs(h), 1e-10)))
+    ax[2, 0].set_ylim(-60, 5); ax[2, 0].set_title("Cascade magnitude response")
+    ax[2, 0].set_xlabel("Frequency (Hz)"); ax[2, 0].set_ylabel("dB")
+    ax[2, 1].plot(np.real(poles), np.imag(poles), 'rx')
+    ax[2, 1].add_patch(plt.Circle((0, 0), 1, fill=False, ls='--'))
+    ax[2, 1].set_aspect('equal'); ax[2, 1].set_title("Poles (unit circle dashed)")
+    for a in ax.flat: a.grid(True)
+    plt.tight_layout()
+    plt.show()</code></pre></details>
+  <details class="code"><summary>biquad_eeg.py <span>· 117 lines</span></summary><pre><code>"""
+biquad_eeg.py - EEG band-pass two ways: hand-coded biquads vs. scipy.signal.butter (fs = 250 Hz)
+
+What it does
+    Method 1: four biquads (4th-order low-pass + 4th-order high-pass) run with
+              the MCU difference equation. At fs = 250 Hz they form a
+              6-20 Hz band-pass with about +16.9 dB of gain in the pass band.
+    Method 2: a 4th-order Butterworth band-pass for the alpha band (8-13 Hz)
+              designed with scipy.signal.butter and applied with lfilter.
+    Both filter a synthetic test signal with alpha components (8-13 Hz) plus
+    1 Hz and 100 Hz interference, and the script plots outputs, spectra and
+    both frequency responses.
+
+How to run
+    python biquad_eeg.py          (needs numpy, scipy, matplotlib)
+
+Inputs
+    None. The test signal is generated inside the script.
+
+Fix: the original had fs = 2500. With that rate the biquads sit at 60-200 Hz
+and remove the very alpha components the test signal contains (-48 to -65 dB);
+fs = 250 Hz is the rate the live EEG monitor uses, and with it the band covers 8-13 Hz.
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+from scipy.fft import fft, fftfreq
+from scipy.signal import butter, lfilter
+
+fs = 250  # sampling rate (Hz) - was 2500 in the original
+
+# Each section: (b0, b1, b2, a1, a2), y[n] = b.x + a1*y[n-1] + a2*y[n-2]
+eeg_biquads = [
+    # first stage
+    (0.07042797515209413, 0.14085595030418827, 0.07042797515209413, 1.5416371916243115, -0.6545511978768174),
+    (1, -2, 1, 1.7521072988753812, -0.7898243307248106),
+    # second stage
+    (0.0625, 0.125, 0.0625, 1.6063540848823035, -0.8190053997763818),
+    (1, -2, 1, 1.913122629829762, -0.9364498704606652),
+]
+
+
+def biquad(x, b0, b1, b2, a1, a2):
+    """One second-order section, sample by sample (same form as on the MCU)."""
+    y = np.zeros_like(x)
+    for i in range(2, len(x)):
+        y[i] = a1 * y[i-1] + a2 * y[i-2] + b0 * x[i] + b1 * x[i-1] + b2 * x[i-2]
+    return y
+
+
+def cascade(x, sections):
+    for s in sections:
+        x = biquad(x, *s)
+    return x
+
+
+def as_sos(sections):
+    return np.array([[b0, b1, b2, 1.0, -a1, -a2] for b0, b1, b2, a1, a2 in sections])
+
+
+def generate_test_signal(fs, duration):
+    t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+    freqs = [1, 8, 9, 10, 11, 12, 13, 100]
+    signal_out = np.zeros_like(t)
+    for freq in freqs:
+        signal_out += 1 * np.sin(2 * np.pi * freq * t)
+    signal_out += 0.1 * np.random.normal(size=len(t))
+    return t, signal_out
+
+
+def spectral_analysis(x, fs):
+    n = len(x)
+    yf = fft(x)
+    xf = fftfreq(n, 1 / fs)[:n // 2]
+    return xf, 2.0 / n * np.abs(yf[0:n // 2])
+
+
+def filtro_pasabanda(x, fc_1, fc_2, fs, order=4):
+    b, a = butter(order, [fc_1, fc_2], btype='bandpass', analog=False, fs=fs)
+    return lfilter(b, a, x)
+
+
+if __name__ == "__main__":
+    t, test_signal = generate_test_signal(fs, 4)
+    Original_freq, mag_og = spectral_analysis(test_signal, fs)
+
+    # Method 1: biquad cascade
+    Signal_filtered = cascade(test_signal, eeg_biquads)
+    Freq_y, mag_filt = spectral_analysis(Signal_filtered, fs)
+
+    # Method 2: SciPy Butterworth, alpha band
+    eeg_alpha = filtro_pasabanda(test_signal, 8, 13, fs)
+    Data_1, Data_2 = spectral_analysis(eeg_alpha, fs)
+
+    sos1 = as_sos(eeg_biquads)
+    w1, h1 = signal.sosfreqz(sos1, worN=8192, fs=fs)
+    b, a = butter(4, [8, 13], btype='bandpass', fs=fs)
+    w2, h2 = signal.freqz(b, a, worN=8192, fs=fs)
+    print(f"Method 1 largest pole: {np.abs(np.concatenate([np.roots(s[3:]) for s in sos1])).max():.4f}")
+    print(f"Method 1 peak gain: {20*np.log10(abs(h1).max()):.1f} dB at {w1[abs(h1).argmax()]:.1f} Hz")
+    print(f"Method 2 largest pole: {np.abs(np.roots(a)).max():.4f}")
+
+    fig, ax = plt.subplots(3, 2, figsize=(12, 9))
+    ax[0, 0].plot(t, test_signal); ax[0, 0].set_title("Test signal")
+    ax[0, 1].plot(Original_freq, mag_og); ax[0, 1].set_title("FFT test signal")
+    ax[1, 0].plot(t, Signal_filtered); ax[1, 0].set_title("Method 1: biquad cascade")
+    ax[1, 1].plot(Freq_y, mag_filt); ax[1, 1].set_title("FFT method 1")
+    ax[2, 0].plot(t, eeg_alpha); ax[2, 0].set_title("Method 2: Butterworth 8-13 Hz")
+    ax[2, 1].plot(Data_1, Data_2, label="FFT method 2")
+    ax[2, 1].plot(w1, abs(h1) / abs(h1).max(), '--', label="|H| method 1 (normalised)")
+    ax[2, 1].plot(w2, abs(h2), ':', label="|H| method 2")
+    ax[2, 1].legend(); ax[2, 1].set_title("FFT method 2 and both responses")
+    for a_ in ax[:, 1]: a_.set_xlim(0, 60); a_.set_xlabel("Frequency (Hz)")
+    for a_ in ax[:, 0]: a_.set_xlabel("Time (s)")
+    for a_ in ax.flat: a_.grid(True)
+    plt.tight_layout()
+    plt.show()</code></pre></details>
+  <details class="code"><summary>notch_design.py <span>· 115 lines</span></summary><pre><code>"""
+notch_design.py - design a 60 Hz Butterworth band-stop and print its biquad coefficients
+
+What it does
+    Designs a 4th-order Butterworth band-stop (59-61 Hz) with scipy.signal.butter,
+    splits it into second-order sections (biquads) and prints the coefficients,
+    both in SciPy form and in the "a1, a2 are added" form used on the
+    microcontroller. It then filters a test signal (10, 30, 60 and 90 Hz sines
+    plus noise) and plots the signals, spectra, filter response and pole-zero map.
+
+How to run
+    python notch_design.py        (needs numpy, scipy, matplotlib)
+
+Inputs
+    None. Change fs, f0, bandwidth or order below.
+
+Note: the notch coefficients used in biquad_ecg.py / biquad_emg.py are narrower
+(-3 dB from about 59.8 to 60.2 Hz) than this 59-61 Hz design, so they come from a
+different set of parameters.
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+from scipy.fft import fft, fftfreq
+
+# Filter parameters
+fs = 500          # sampling rate (Hz)
+f0 = 60           # frequency to remove (Hz)
+bandwidth = 2.0   # stop-band width (Hz)
+order = 4         # total filter order (butter() doubles N for band filters, so N = order/2)
+
+
+def design_notch_filter(fs, f0, bandwidth, order):
+    low = f0 - bandwidth / 2
+    high = f0 + bandwidth / 2
+    b, a = signal.butter(order // 2, [low, high], btype='bandstop', fs=fs)
+    sos = signal.tf2sos(b, a)  # second-order sections
+    return b, a, sos
+
+
+def apply_filter(b, a, signal_in):
+    return signal.lfilter(b, a, signal_in)
+
+
+def generate_test_signal(fs, duration):
+    t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+    freqs = [10, 30, 60, 90]
+    signal_out = np.zeros_like(t)
+    for freq in freqs:
+        signal_out += 0.5 * np.sin(2 * np.pi * freq * t)
+    signal_out += 0.1 * np.random.normal(size=len(t))
+    return t, signal_out
+
+
+def spectral_analysis(x, fs):
+    n = len(x)
+    yf = fft(x)
+    xf = fftfreq(n, 1 / fs)[:n // 2]
+    return xf, 2.0 / n * np.abs(yf[0:n // 2])
+
+
+if __name__ == "__main__":
+    b, a, sos = design_notch_filter(fs, f0, bandwidth, order)
+
+    print("Transfer-function coefficients:")
+    print("b =", b)
+    print("a =", a)
+    print("\nSecond-order sections:")
+    for i, s in enumerate(sos):
+        print(f"Stage {i+1}:  b0={s[0]:.8f}, b1={s[1]:.8f}, b2={s[2]:.8f}")
+        print(f"          SciPy form   a1={s[4]:.8f}, a2={s[5]:.8f}")
+        print(f"          MCU form     a1={-s[4]:.8f}, a2={-s[5]:.8f}   (y += a1*y[n-1] + a2*y[n-2])")
+    print(f"Largest pole magnitude: {np.abs(np.roots(a)).max():.6f}")
+
+    duration = 2.0
+    t, test_signal = generate_test_signal(fs, duration)
+    filtered_signal = apply_filter(b, a, test_signal)
+    freqs_orig, mag_orig = spectral_analysis(test_signal, fs)
+    freqs_filt, mag_filt = spectral_analysis(filtered_signal, fs)
+
+    plt.figure(figsize=(12, 8))
+
+    plt.subplot(2, 2, 1)
+    plt.plot(t, test_signal, label='Original')
+    plt.plot(t, filtered_signal, label='Filtered', alpha=0.7)
+    plt.title('Time domain'); plt.xlabel('Time (s)'); plt.ylabel('Amplitude')
+    plt.legend(); plt.grid()
+
+    plt.subplot(2, 2, 2)
+    plt.semilogy(freqs_orig, mag_orig, label='Original')
+    plt.semilogy(freqs_filt, mag_filt, label='Filtered')
+    plt.title('Spectrum'); plt.xlabel('Frequency (Hz)'); plt.ylabel('Magnitude')
+    plt.legend(); plt.grid()
+
+    w, h = signal.freqz(b, a, worN=8192, fs=fs)
+    plt.subplot(2, 2, 3)
+    plt.plot(w, 20 * np.log10(np.maximum(abs(h), 1e-10)))
+    plt.title('Filter frequency response'); plt.xlabel('Frequency (Hz)'); plt.ylabel('Gain (dB)')
+    plt.axvline(f0, color='r', linestyle='--')
+    plt.grid()
+
+    plt.subplot(2, 2, 4)
+    z, p, k = signal.tf2zpk(b, a)
+    plt.scatter(np.real(z), np.imag(z), marker='o', facecolors='none', edgecolors='b', label='Zeros')
+    plt.scatter(np.real(p), np.imag(p), marker='x', color='r', label='Poles')
+    plt.gca().add_patch(plt.Circle((0, 0), 1, fill=False, ls='--'))
+    plt.axhline(0, color='black', linewidth=0.5); plt.axvline(0, color='black', linewidth=0.5)
+    plt.title('Pole-zero map'); plt.xlabel('Real'); plt.ylabel('Imaginary')
+    plt.gca().set_aspect('equal'); plt.grid(); plt.legend()
+
+    plt.tight_layout()
+
+    att = 20 * np.log10(abs(signal.freqz(b, a, worN=[f0], fs=fs)[1][0]))
+    print(f"\nAttenuation at {f0} Hz: {abs(att):.2f} dB")
+    plt.show()</code></pre></details>
+  <details class="code"><summary>sos_analysis.py <span>· 120 lines</span></summary><pre><code>"""
+sos_analysis.py - full check of a biquad cascade before putting it on a microcontroller
+
+What it does
+    Takes four biquads (2 low-pass + 2 high-pass, a band-pass at fs = 1000 Hz)
+    and shows: test signal before/after, impulse response, magnitude and phase
+    response, pole-zero map with the unit circle, the -3 dB band edges and the
+    group delay.
+
+How to run
+    python sos_analysis.py        (needs numpy, scipy, matplotlib)
+
+Inputs
+    None. Replace the coefficients below with any other set to check it.
+
+Fix: the original put a1, a2 into SciPy's SOS rows exactly as written. These
+coefficients follow the MCU convention (y += a1*y[n-1] + a2*y[n-2]), while SciPy
+subtracts them, so every pole landed outside the unit circle (|p| up to 2.39),
+the output blew up and the plotting crashed. Each row is now [b0, b1, b2, 1, -a1, -a2].
+It also called signal.sosgroupdelay(), which SciPy does not have; the group
+delay is now the sum of the sections' delays.
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+
+# Stage coefficients (MCU convention: a1, a2 are added)
+stages = [
+    (0.06739144335260217, 0.13478288670520433, 0.06739144335260217, 1.1027712850717544, -0.327106284709862),   # low-pass
+    (0.0625, 0.125, 0.0625, 1.3440657993205065, -0.6545005172094651),                                         # low-pass
+    (1.0, -2.0, 1.0, 1.9526851350490773, -0.9533557120259368),                                                # high-pass
+    (1.0, -2.0, 1.0, 1.9818279340272775, -0.982434852435174),                                                 # high-pass
+]
+
+fs = 1000        # sampling rate (Hz)
+duration = 2.0   # seconds
+t = np.linspace(0, duration, int(fs * duration), endpoint=False)
+
+# Second-order sections in SciPy convention
+sos = np.array([[b0, b1, b2, 1.0, -a1, -a2] for b0, b1, b2, a1, a2 in stages])
+
+# Test signal: white noise + 5, 50, 100 and 150 Hz
+np.random.seed(42)
+noise = 0.1 * np.random.randn(len(t))
+signal_test = (np.sin(2 * np.pi * 5 * t) +
+               0.5 * np.sin(2 * np.pi * 50 * t) +
+               0.3 * np.sin(2 * np.pi * 100 * t) +
+               0.2 * np.sin(2 * np.pi * 150 * t) +
+               noise)
+
+filtered_signal = signal.sosfilt(sos, signal_test)
+w, h = signal.sosfreqz(sos, worN=2000, fs=fs)
+
+impulse = np.zeros(100)
+impulse[0] = 1.0
+impulse_response = signal.sosfilt(sos, impulse)
+
+plt.figure(figsize=(15, 12))
+
+plt.subplot(3, 2, 1)
+plt.plot(t, signal_test, 'b-', linewidth=1.5, alpha=0.7)
+plt.title('Original signal'); plt.xlabel('Time [s]'); plt.ylabel('Amplitude'); plt.grid(True)
+
+plt.subplot(3, 2, 2)
+plt.plot(t, filtered_signal, 'r-', linewidth=1.5)
+plt.title('Filtered signal'); plt.xlabel('Time [s]'); plt.ylabel('Amplitude'); plt.grid(True)
+
+plt.subplot(3, 2, 3)
+plt.stem(np.arange(len(impulse_response)), impulse_response, 'g-', markerfmt='go', basefmt=" ")
+plt.title('Impulse response'); plt.xlabel('Samples'); plt.ylabel('Amplitude'); plt.grid(True)
+
+plt.subplot(3, 2, 4)
+plt.semilogx(w[1:], 20 * np.log10(np.maximum(np.abs(h[1:]), 1e-10)))
+plt.title('Magnitude response'); plt.xlabel('Frequency [Hz]'); plt.ylabel('Magnitude [dB]')
+plt.xlim(1, fs / 2); plt.ylim(-100, 5); plt.grid(True, which='both')
+
+plt.subplot(3, 2, 5)
+plt.semilogx(w[1:], np.unwrap(np.angle(h))[1:] * 180 / np.pi)
+plt.title('Phase response'); plt.xlabel('Frequency [Hz]'); plt.ylabel('Phase [degrees]')
+plt.xlim(1, fs / 2); plt.grid(True, which='both')
+
+plt.subplot(3, 2, 6)
+for i, section in enumerate(sos):
+    z, p, k = signal.tf2zpk(section[0:3], section[3:6])
+    plt.plot(np.real(z), np.imag(z), 'bo', markersize=9, alpha=0.7, label='Zeros' if i == 0 else "")
+    plt.plot(np.real(p), np.imag(p), 'rx', markersize=9, alpha=0.7, label='Poles' if i == 0 else "")
+plt.gca().add_patch(plt.Circle((0, 0), 1, fill=False, ls='--'))
+plt.title('Pole-zero map'); plt.xlabel('Real'); plt.ylabel('Imaginary')
+plt.axhline(0, color='black', linewidth=0.5); plt.axvline(0, color='black', linewidth=0.5)
+plt.grid(True); plt.axis('equal'); plt.legend()
+plt.tight_layout()
+
+# Filter characteristics
+print("\nBand-pass filter characteristics:")
+print(f"Sampling rate: {fs} Hz")
+poles = np.concatenate([np.roots(s[3:]) for s in sos])
+print(f"Largest pole magnitude: {abs(poles).max():.6f} ({'stable' if abs(poles).max() &lt; 1 else 'UNSTABLE'})")
+
+magnitude = 20 * np.log10(np.maximum(np.abs(h), 1e-10))
+passband_mask = magnitude &gt; -3
+if np.any(passband_mask):
+    idx = np.where(passband_mask)[0]
+    low_cutoff, high_cutoff = w[idx[0]], w[idx[-1]]
+    print(f"Lower -3 dB frequency: {low_cutoff:.2f} Hz")
+    print(f"Upper -3 dB frequency: {high_cutoff:.2f} Hz")
+    print(f"Bandwidth: {high_cutoff - low_cutoff:.2f} Hz")
+else:
+    print("Could not find the -3 dB pass band")
+
+# Group delay (SciPy has no sosgroupdelay(), which the original called; the
+# delay of a cascade is the sum of the delays of its sections)
+wg = w[1:]  # skip 0 Hz, where the high-pass zeros make the delay undefined
+group_delay = np.zeros_like(wg)
+for s in sos:
+    group_delay += signal.group_delay((s[:3], s[3:]), w=wg, fs=fs)[1]
+plt.figure(figsize=(10, 6))
+plt.semilogx(wg, group_delay)
+plt.title('Group delay'); plt.xlabel('Frequency [Hz]'); plt.ylabel('Delay [samples]')
+plt.xlim(1, fs / 2); plt.grid(True, which='both')
+plt.show()</code></pre></details>
+  <details class="code"><summary>eeg_order_compare.py <span>· 52 lines</span></summary><pre><code>"""
+eeg_order_compare.py - alpha-band (8-13 Hz) Butterworth band-pass: effect of the order
+
+What it does
+    Plots the gain of Butterworth band-pass filters of order 4, 6 and 9 for the
+    EEG alpha band at fs = 500 Hz, with the -3 dB line (gain = sqrt(0.5)).
+
+How to run
+    python eeg_order_compare.py   (needs numpy, scipy, matplotlib)
+
+Inputs
+    None.
+
+Fix: the original designed each filter as one transfer function (b, a). For a
+narrow band this low (8-13 Hz at 500 Hz) the polynomial coefficients lose
+precision: order 6 already has a pole outside the unit circle (|p| = 1.002) and
+order 9 gives a meaningless curve (peak gain 0.0002). The filters are now
+designed and evaluated as second-order sections (output='sos'), which is
+also how they should be run.
+"""
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.signal import butter, sosfilt, sosfreqz
+
+
+def butter_bandpass(lowcut, highcut, fs, order=5):
+    return butter(order, [lowcut, highcut], fs=fs, btype='band', output='sos')
+
+
+def butter_bandpass_filter(data, lowcut, highcut, fs, order=5):
+    sos = butter_bandpass(lowcut, highcut, fs, order=order)
+    return sosfilt(sos, data)
+
+
+fs = 500
+lowcut_alpha = 8
+highcut_alpha = 13
+
+plt.figure()
+for order in [4, 6, 9]:
+    sos = butter_bandpass(lowcut_alpha, highcut_alpha, fs, order=order)
+    w, h = sosfreqz(sos, fs=fs, worN=4000)
+    plt.plot(w, abs(h), label="order = %d" % order)
+
+plt.plot([0, 0.5 * fs], [np.sqrt(0.5), np.sqrt(0.5)], '--', label='sqrt(0.5)')
+plt.xlim(0, 30)
+plt.xlabel('Frequency (Hz)')
+plt.ylabel('Gain')
+plt.title('Butterworth band-pass 8-13 Hz, fs = 500 Hz')
+plt.grid(True)
+plt.legend(loc='best')
+plt.show()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

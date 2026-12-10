@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin centroids from image moments · Carlos Lerdo</title>
+<meta name="description" content="Finds the coins in a photo and the centroid of each one, with the grayscale conversion, threshold, median filter and image moments written by hand. MATLAB first, then Python.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Coin centroids from image moments</h1>
+  <p class="tagline">Find every coin in a photo and mark its centre of gravity, with the filtering and the moments written by hand. First in MATLAB, then in Python.</p>
+  <p class="meta"><span class="badge">Coursework</span> Feb 2025 · Computer Vision, UPIITA-IPN · Stack: Python, NumPy, scikit-image, Matplotlib, MATLAB (ported to Python)</p>
+
+  <figure>
+    <img src="../img/cv-coins-result.jpg" width="757" height="758" alt="Eight euro coins on a white background, each with a red cross at its centre and a number label.">
+    <figcaption>The Python version on the course image: 8 coins, one red cross per centroid.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>8 / 8</b><span>coins found in the course photo</span></li>
+    <li><b>15 × 15</b><span>median filter, written with loops</span></li>
+    <li><b>m10/m00, m01/m00</b><span>centroid from raw moments</span></li>
+    <li><b>≤ 0.1 px</b><span>from scikit-image's centroids</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>This was the first segmentation assignment of the course: find each coin in a photo, compute its centre of gravity from the image moments and show it on the original picture. The point was to build the steps instead of calling them. The grayscale conversion, the threshold, the median filter and the moments are loops and sums over the pixels. The only library call is the connected-component labelling (<code>bwlabel</code> in MATLAB, <code>skimage.measure.label</code> in Python).</p>
+  <p>The exercise was first written as a MATLAB script, then redone in a Jupyter notebook in Python (a comment in the notebook reads <i>“replacement for MATLAB's bwlabel”</i>). Both are on this page. The MATLAB script was ported to Python so that it could be run here.</p>
+
+  <h2>My part</h2>
+  <p>Team assignment (“Identificador de objetos”) with Diego Sánchez and Jonathan Vélez; we worked on it together. The MATLAB script, the helper function and both Python notebooks are in my course folder.</p>
+
+  <h2>How it works</h2>
+  <figure class="wide">
+    <img src="../img/cv-coins-pipeline.jpg" width="1200" height="311" alt="Four panels: the colour photo of the coins, the grayscale version, the thresholded image with ragged white coins on black, and the median-filtered mask with eight clean white discs.">
+    <figcaption>Input, grayscale, threshold (T = 220) and the 15 × 15 median filter.</figcaption>
+  </figure>
+
+  <h3>Segmentation</h3>
+  <p>The photo is converted to grayscale with the luminance weights (0.2989 R + 0.5870 G + 0.1140 B), pixel by pixel. The coins lie on a white background, so a fixed threshold of 220 separates them: darker pixels are object (1), the background is 0. The threshold alone leaves holes where the coins have bright reliefs and reflections. A 15 × 15 median filter on the binary image fills them and removes small specks:</p>
+<pre><code>def filtro_mediana(bw_img, k):
+    fil, col = bw_img.shape
+    lim = k // 2
+    bw_img2 = np.zeros(bw_img.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            v_c = bw_img[i - lim:i + lim + 1, j - lim:j + lim + 1]
+            bw_img2[i, j] = np.median(v_c)
+    return bw_img2</code></pre>
+
+  <h3>Labelling and centroids</h3>
+  <p>The mask is labelled with 8-connectivity. Each object is cropped to its bounding box, and its centroid comes from the raw moments m<sub>pq</sub> = Σ x<sup>p</sup> y<sup>q</sup> over the object's pixels: x̄ = m<sub>10</sub>/m<sub>00</sub>, ȳ = m<sub>01</sub>/m<sub>00</sub> (m<sub>00</sub> is the area in pixels).</p>
+<pre><code>def momento(objeto, p, q):
+    fil_m, col_m = objeto.shape
+    xp, yp = np.meshgrid(np.arange(col_m), np.arange(fil_m))
+    return np.sum((xp ** p) * (yp ** q) * objeto)
+
+m_00 = momento(moneda, 0, 0)
+cx, cy = momento(moneda, 1, 0) / m_00, momento(moneda, 0, 1) / m_00</code></pre>
+  <figure>
+    <img src="../img/cv-coins-isolated.png" width="1187" height="627" alt="Grid of eight white discs on black, each cropped to its bounding box with a red cross at the centre.">
+    <figcaption>Each coin cropped from the mask, with its centroid.</figcaption>
+  </figure>
+  <p>A red cross is drawn on each crop, the crops are put back into an image of the original size, and the red pixels are painted over the colour photo (the figure at the top).</p>
+
+  <h3>The MATLAB version, ported to Python</h3>
+  <p>The original MATLAB script does the same steps with a separate <code>img_a_gris.m</code> function, <code>imbinarize</code> after the median filter, <code>bwlabel</code> and an 11 × 11 red square instead of a cross. MATLAB was not available when this page was put together, so the script was ported to Python line by line (<code>coin_centroids_matlab_port.py</code>). The figure below comes from the port, not from MATLAB. The Toolbox calls have direct equivalents: <code>imbinarize</code> is a global Otsu threshold, and <code>bwlabel</code> becomes <code>skimage.measure.label</code> run on the transposed image, so that the objects are numbered column by column as in MATLAB. The original <code>.m</code> files are kept unchanged in the code folder.</p>
+  <figure>
+    <img src="../img/cv-coins-matlab-port.jpg" width="1169" height="621" alt="Left: four white discs on black with a small red square at each centre. Right: the colour photo of four euro coins with the red squares on their centres.">
+    <figcaption>The MATLAB script, run through its Python port, on the 4-coin image it was written for.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>On the course photo (1335 × 1300 px, eight euro coins on white) the Python version finds exactly 8 objects, one per coin. As a check, the same mask was labelled with <code>skimage.measure.regionprops</code>: the centroids agree to 0.1 px and the areas are identical. The areas (m<sub>00</sub>) range from 59,774 px for the 1-cent coin to 139,562 px for the 2-euro coin. On the 4-coin image the MATLAB port finds the 4 coins. Run on the same image, the two versions agree to 0.1 px; their grayscale weights differ slightly (0.2989 vs 0.299), which moves the areas by a few pixels.</p>
+  <p>Cleaning up the code for this page fixed a few bugs. The median window was 14 × 14 instead of 15 × 15: with an even number of pixels the median can be 0.5, and those grey pixels counted as object. The cross was drawn with the row and column swapped (it only looked right because coins are round). Overlapping bounding boxes erased each other when the crops were put back. A PNG with an alpha channel gave an all-white result. The full list is in the <a href="../code/cv-coins/README.md">README</a>.</p>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Pick the threshold automatically (Otsu's method on the grayscale image) instead of a fixed 220 that only works on a white background.</li>
+      <li>Use the areas: with one coin of known size in the picture as a reference, the ratio of areas would tell the coin types apart.</li>
+      <li>Separate touching coins with a distance transform and watershed. Right now, two coins that touch become one object with one centroid.</li>
+      <li>Take my own photos for the tests instead of stock pictures from the web.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of the course code. Run <code>python coin_centroids.py sample_coins.jpg</code> (a synthetic test image is included), or <code>--help</code> for the options.</p>
+  <ul class="files">
+    <li><a href="../code/cv-coins/coin_centroids.py">coin_centroids.py</a> · the Python version (from the notebooks)</li>
+    <li><a href="../code/cv-coins/coin_centroids_matlab_port.py">coin_centroids_matlab_port.py</a> · Python port of the MATLAB script</li>
+    <li><a href="../code/cv-coins/matlab/Identificador_Objetos_Matlab.m">matlab/Identificador_Objetos_Matlab.m</a> · original MATLAB script (reference, not run)</li>
+    <li><a href="../code/cv-coins/matlab/img_a_gris.m">matlab/img_a_gris.m</a> · original grayscale function (reference, not run)</li>
+    <li><a href="../code/cv-coins/sample_coins.jpg">sample_coins.jpg</a> · synthetic test image</li>
+    <li><a href="../code/cv-coins/README.md">README.md</a> · how to run, dependencies, fixes</li>
+  </ul>
+  <details class="code"><summary>coin_centroids.py <span>· 237 lines</span></summary><pre><code>"""
+coin_centroids.py - find the coins in a photo and mark the centroid of each one.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, February 2025 - Carlos Lerdo.
+Cleaned version of the Jupyter notebook monedas_19feb.ipynb. The same exercise was
+first written in MATLAB; see coin_centroids_matlab_port.py.
+
+Pipeline (grayscale, threshold, median filter and moments are written by hand):
+  1. RGB -&gt; grayscale with the weighted sum 0.2989 R + 0.5870 G + 0.1140 B
+  2. Fixed threshold: pixels darker than T are object (1), the light background is 0
+  3. k x k median filter on the binary image to remove specks and fill small holes
+  4. Connected components with 8-connectivity (skimage.measure.label = MATLAB bwlabel)
+  5. Each object is cropped to its bounding box and its centroid is computed from
+     the raw moments: x = m10 / m00, y = m01 / m00
+  6. A red cross is drawn at each centroid, the crops are put back into one image
+     and the crosses are painted over the original colour photo
+
+Run:
+  python coin_centroids.py sample_coins.jpg          # figures go to ./results
+  python coin_centroids.py photo.jpg -T 220 -k 15 --out results --show
+  python coin_centroids.py mask.png -T 180 --claros  # bright objects on black
+  python coin_centroids.py                           # no path: opens a file dialog
+Input:   JPG/PNG photo of coins (or other dark objects) on a white background.
+Output:  results/coins_pipeline.png, results/coins_isolated.png,
+         results/coins_centroids.png and a table of centroids and areas.
+Needs:   numpy, matplotlib, scikit-image, Pillow.
+The loops are pixel by pixel on purpose (it was the point of the exercise):
+a 1.7-megapixel photo takes about a minute.
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+from skimage.measure import label
+
+
+# ---------------------------------------------------------------------------
+# Image loading and grayscale
+# ---------------------------------------------------------------------------
+def cargar_imagen(ruta=None):
+    """Load an image as an RGB uint8 array. Without a path, ask with a file dialog."""
+    if ruta is None:
+        import tkinter as ik
+        from tkinter import filedialog
+        ventana = ik.Tk()
+        ventana.withdraw()
+        ruta = filedialog.askopenfilename(
+            filetypes=[("Imagen JPG o PNG", "*.jpg;*.png;*.jpeg")])
+        if not ruta:
+            sys.exit("No image selected.")
+    # .convert('RGB') drops the alpha channel of PNG files (an RGBA input used to
+    # give an all-white result) and expands grayscale files to three channels.
+    return np.array(Image.open(ruta).convert("RGB"))
+
+
+def img_a_gris(I):
+    """Grayscale image (float, 0-255) with the luminance weights, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:                      # already grayscale
+        return img
+    fil, col = img.shape[:2]
+    img_gris = np.zeros([fil, col])
+    for i in range(fil):
+        for j in range(col):
+            img_gris[i, j] = 0.2989 * img[i, j, 0] + 0.5870 * img[i, j, 1] + 0.1140 * img[i, j, 2]
+    return img_gris
+
+
+# ---------------------------------------------------------------------------
+# Segmentation
+# ---------------------------------------------------------------------------
+def binarizar(img_gris, T, claros=False):
+    """Dark objects on a light background: gray &gt;= T -&gt; 0 (background), else 1.
+    With claros=True it is the other way round (bright objects on a dark background)."""
+    fil, col = img_gris.shape
+    bw_img = np.zeros(img_gris.shape)
+    for i in range(fil):
+        for j in range(col):
+            if img_gris[i, j] &gt;= T:
+                bw_img[i, j] = 1 if claros else 0
+            else:
+                bw_img[i, j] = 0 if claros else 1
+    return bw_img
+
+
+def filtro_mediana(bw_img, k):
+    """k x k median filter (k odd). The border of width k//2 is left at 0."""
+    fil, col = bw_img.shape
+    lim = k // 2
+    bw_img2 = np.zeros(bw_img.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            v_c = bw_img[i - lim:i + lim + 1, j - lim:j + lim + 1]
+            bw_img2[i, j] = np.median(v_c)
+    return bw_img2
+
+
+# ---------------------------------------------------------------------------
+# Objects and moments
+# ---------------------------------------------------------------------------
+def aislar_objetos(label_img, n_objetos):
+    """Crop every labelled object to its bounding box (inclusive)."""
+    objetos, cajas = [], []
+    for l in range(1, n_objetos + 1):
+        objeto = (label_img == l)
+        f, c = np.nonzero(objeto)
+        min_f, max_f, min_c, max_c = f.min(), f.max(), c.min(), c.max()
+        objetos.append(objeto[min_f:max_f + 1, min_c:max_c + 1])
+        cajas.append((min_f, max_f, min_c, max_c))
+    return objetos, cajas
+
+
+def momento(objeto, p, q):
+    """Raw spatial moment m_pq = sum over the object of x^p * y^q (x = column, y = row)."""
+    fil_m, col_m = objeto.shape
+    xp, yp = np.meshgrid(np.arange(col_m), np.arange(fil_m))
+    return np.sum((xp ** p) * (yp ** q) * objeto)
+
+
+def centroide(objeto):
+    """Centroid (x, y) of a binary object, in the coordinates of its crop."""
+    m_00 = momento(objeto, 0, 0)
+    m_10 = momento(objeto, 1, 0)
+    m_01 = momento(objeto, 0, 1)
+    return m_10 / m_00, m_01 / m_00
+
+
+def marcar_cruz(rgb, x, y, largo=12, grosor=3):
+    """Draw a red cross centred on (x, y): a vertical and a horizontal bar."""
+    fil, col = rgb.shape[:2]
+    rgb[max(y - largo, 0):min(y + largo, fil), max(x - grosor, 0):min(x + grosor, col)] = (255, 0, 0)
+    rgb[max(y - grosor, 0):min(y + grosor, fil), max(x - largo, 0):min(x + largo, col)] = (255, 0, 0)
+
+
+# ---------------------------------------------------------------------------
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    ap.add_argument("imagen", nargs="?", help="input image (JPG/PNG); omit to pick it in a dialog")
+    ap.add_argument("-T", "--umbral", type=float, default=220, help="threshold, 0-255 (default 220)")
+    ap.add_argument("-k", type=int, default=15, help="median filter size, odd (default 15)")
+    ap.add_argument("--claros", action="store_true",
+                    help="objects are brighter than T (dark background)")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    ap.add_argument("--show", action="store_true", help="also open the figures in a window")
+    args = ap.parse_args()
+
+    import matplotlib
+    if not args.show:
+        matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    os.makedirs(args.out, exist_ok=True)
+
+    imagen = cargar_imagen(args.imagen)
+    img_gris = img_a_gris(imagen)
+    fil, col = img_gris.shape
+
+    bw_img = binarizar(img_gris, args.umbral, args.claros)   # first segmentation
+    bw_img2 = filtro_mediana(bw_img, args.k)            # cleaned mask
+
+    label_img = label(bw_img2, connectivity=2)          # replaces MATLAB bwlabel
+    N_monedas = label_img.max()
+    print("Number of coins:", N_monedas)
+    if N_monedas == 0:
+        sys.exit("No objects found: try another threshold (-T).")
+
+    monedas, cajas = aislar_objetos(label_img, N_monedas)
+
+    # Centroid of each coin, marked on an RGB copy of its crop
+    circulos_3D, centros = [], []
+    for moneda, (min_f, _, min_c, _) in zip(monedas, cajas):
+        cx, cy = centroide(moneda)
+        x, y = int(round(cx)), int(round(cy))
+        rgb = np.stack([moneda * 255.0] * 3, axis=2)
+        marcar_cruz(rgb, x, y)
+        circulos_3D.append(rgb)
+        centros.append((min_c + cx, min_f + cy, momento(moneda, 0, 0)))
+
+    # Put the marked crops back into one image (only the object's own pixels
+    # and its cross are copied, so overlapping bounding boxes do not erase each other)
+    imagen_normal = np.zeros((fil, col, 3))
+    for moneda, rgb, (min_f, max_f, min_c, max_c) in zip(monedas, circulos_3D, cajas):
+        region = imagen_normal[min_f:max_f + 1, min_c:max_c + 1]
+        cruz = (rgb[:, :, 0] == 255) &amp; (rgb[:, :, 1] == 0)
+        copiar = moneda | cruz
+        region[copiar] = rgb[copiar]
+
+    # Paint the red crosses over the original colour photo
+    rojo = (imagen_normal[:, :, 0] &gt;= 10) &amp; (imagen_normal[:, :, 1] &lt;= 10)
+    img_color_final = imagen.copy()
+    img_color_final[rojo] = (255, 0, 0)
+
+    print(f"{'coin':&gt;4} {'x (px)':&gt;8} {'y (px)':&gt;8} {'area m00 (px)':&gt;14}")
+    for n, (x, y, a) in enumerate(centros, 1):
+        print(f"{n:&gt;4} {x:8.1f} {y:8.1f} {a:14.0f}")
+
+    # ---------------- figures ----------------
+    fig, ax = plt.subplots(1, 4, figsize=(16, 4.4))
+    for a, im, t in zip(ax, [imagen, img_gris, bw_img, bw_img2],
+                        ["Input", "Grayscale (own function)",
+                         f"Threshold T = {args.umbral:g}", f"Median filter {args.k}x{args.k}"]):
+        a.imshow(im, cmap=None if im.ndim == 3 else "gray")
+        a.set_title(t)
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "coins_pipeline.png"), dpi=100)
+
+    n = len(circulos_3D)
+    ncol = min(n, 4)
+    nfil = int(np.ceil(n / ncol))
+    fig, ax = plt.subplots(nfil, ncol, figsize=(3 * ncol, 3.2 * nfil), squeeze=False)
+    for i, a in enumerate(ax.flat):
+        a.axis("off")
+        if i &lt; n:
+            a.imshow(circulos_3D[i].astype(np.uint8))
+            a.set_title(f"Coin {i + 1}")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "coins_isolated.png"), dpi=100)
+
+    fig, ax = plt.subplots(figsize=(8, 8 * fil / col))
+    ax.imshow(img_color_final)
+    for n_, (x, y, _) in enumerate(centros, 1):
+        ax.annotate(str(n_), (x, y), xytext=(14, -14), textcoords="offset points",
+                    color="white", fontsize=12, weight="bold",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="black", alpha=0.6, lw=0))
+    ax.set_title(f"{N_monedas} coin{'s' if N_monedas != 1 else ''}, centroid = (m10/m00, m01/m00)")
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "coins_centroids.png"), dpi=100)
+
+    if args.show:
+        plt.show()
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>coin_centroids_matlab_port.py <span>· 201 lines</span></summary><pre><code>"""
+coin_centroids_matlab_port.py - Python translation of the MATLAB script
+matlab/Identificador_Objetos_Matlab.m (identical to act1.m) and its helper
+matlab/img_a_gris.m.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, February 2025 - Carlos Lerdo.
+The coin exercise was first written in MATLAB. MATLAB is not available on the
+machine used to rebuild this page, so the script was ported line by line to Python
+(same steps, same parameters) and the figures on the page come from this port.
+
+Toolbox functions and their equivalents here:
+  imread                -&gt; PIL.Image.open(...).convert("RGB")
+  median(v, "all")      -&gt; np.median(v)
+  imbinarize(I)         -&gt; I &gt; skimage.filters.threshold_otsu(I)   (global Otsu, as MATLAB)
+  bwlabel(BW)           -&gt; skimage.measure.label(BW, connectivity=2) on the transposed
+                           image, so objects are numbered in MATLAB's column-major order
+  find / meshgrid / sum -&gt; np.nonzero / np.meshgrid / np.sum (1-based coordinates kept)
+  round                 -&gt; floor(x + 0.5) (MATLAB rounds halves away from zero)
+
+Run:
+  python coin_centroids_matlab_port.py sample_coins.jpg         # figures go to ./results
+  python coin_centroids_matlab_port.py photo.jpg -T 220 -k 15 --out results
+Input:   JPG/PNG photo of coins (or other dark objects) on a white background.
+Output:  results/matlab_port_*.png and a table of centroids (pixels, 0-based x, y).
+Needs:   numpy, matplotlib, scikit-image, Pillow.
+"""
+import argparse
+import os
+
+import numpy as np
+from PIL import Image
+from skimage.filters import threshold_otsu
+from skimage.measure import label
+
+
+def img_a_gris(I):
+    """img_a_gris.m: grayscale with 0.299 R + 0.587 G + 0.114 B, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:                       # already grayscale (the .m returned zeros here)
+        return img
+    fil, col = img.shape[:2]
+    R, G, B = img[:, :, 0], img[:, :, 1], img[:, :, 2]
+    imgG = np.zeros((fil, col))
+    for y in range(fil):
+        for x in range(col):
+            imgG[y, x] = 0.299 * R[y, x] + 0.587 * G[y, x] + 0.114 * B[y, x]
+    return imgG
+
+
+def imbinarize(I):
+    """MATLAB imbinarize(I) with its default global Otsu threshold."""
+    if I.min() == I.max():
+        return I &gt; 0.5
+    return I &gt; threshold_otsu(I)
+
+
+def bwlabel(BW):
+    """MATLAB bwlabel(BW): 8-connected labels numbered in column-major scan order."""
+    L = label(BW.T, connectivity=2).T
+    return L, int(L.max())
+
+
+def redondear(v):
+    """MATLAB round(): halves go away from zero (np.round goes to the even number)."""
+    return int(np.floor(v + 0.5)) if v &gt;= 0 else -int(np.floor(-v + 0.5))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Python port of the MATLAB coin-centroid script")
+    ap.add_argument("imagen", nargs="?", default="monedas_3.jpg",
+                    help="input image (default monedas_3.jpg, as in the MATLAB script)")
+    ap.add_argument("-T", type=float, default=220, help="threshold, 0-255 (default 220)")
+    ap.add_argument("-k", type=int, default=15, help="median filter size, odd (default 15)")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    args = ap.parse_args()
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    os.makedirs(args.out, exist_ok=True)
+
+    # img=imread("monedas_3.jpg"); img_gris=img_a_gris(img);
+    img = np.array(Image.open(args.imagen).convert("RGB"))
+    img_gris = img_a_gris(img)
+    fil, col = img_gris.shape
+
+    # Fixed threshold: dark pixels are object (1)
+    T = args.T
+    img_bw = np.zeros(img_gris.shape)
+    for y in range(fil):
+        for x in range(col):
+            if img_gris[y, x] &gt;= T:
+                img_bw[y, x] = 0
+            else:
+                img_bw[y, x] = 1
+
+    # Median filter, k x k window (MATLAB i-lim:i+lim is inclusive -&gt; +1 in Python)
+    k = args.k
+    lim = k // 2
+    img_bw_2 = np.zeros(img_bw.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            v_c = img_bw[i - lim:i + lim + 1, j - lim:j + lim + 1]
+            img_bw_2[i, j] = np.median(v_c)
+    img_bw_3 = imbinarize(img_bw_2)
+
+    # [label, N_monedas] = bwlabel(img_bw_3);  crop every object
+    etiquetas, N_monedas = bwlabel(img_bw_3)
+    print("Number of coins:", N_monedas)
+    monedas, cajas = [], []
+    for l in range(1, N_monedas + 1):
+        objeto = etiquetas == l
+        f, c = np.nonzero(objeto)
+        min_f, max_f, min_c, max_c = f.min(), f.max(), c.min(), c.max()
+        monedas.append(objeto[min_f:max_f + 1, min_c:max_c + 1])
+        cajas.append((min_f, max_f, min_c, max_c))
+
+    # Centre of gravity from the raw moments (1-based coordinates, as in MATLAB)
+    p_0, q_0, p_1, q_1 = 0, 0, 1, 1
+    centros = np.zeros((2, N_monedas))
+    for h, moneda in enumerate(monedas):
+        fil_m, col_m = moneda.shape
+        Xp, Yp = np.meshgrid(np.arange(1, col_m + 1), np.arange(1, fil_m + 1))
+        m_00 = np.sum((Xp ** p_0) * (Yp ** q_0) * moneda)
+        m_01 = np.sum((Xp ** p_0) * (Yp ** q_1) * moneda)
+        m_10 = np.sum((Xp ** p_1) * (Yp ** q_0) * moneda)
+        centros[0, h] = m_10 / m_00
+        centros[1, h] = m_01 / m_00
+
+    # Red 11 x 11 square on each centroid (clipped to the crop)
+    circulos_3 = []
+    for t, moneda in enumerate(monedas):
+        fil_m, col_m = moneda.shape
+        R = moneda * 255.0
+        G = moneda * 255.0
+        B = moneda * 255.0
+        x = redondear(centros[0, t]) - 1            # 1-based -&gt; 0-based index
+        y = redondear(centros[1, t]) - 1
+        filas = slice(max(y - 5, 0), min(y + 5, fil_m - 1) + 1)
+        cols = slice(max(x - 5, 0), min(x + 5, col_m - 1) + 1)
+        R[filas, cols] = 255
+        G[filas, cols] = 0
+        B[filas, cols] = 0
+        circulos_3.append(np.stack((R, G, B), axis=2))
+
+    # Put the crops back into one image: copy only the object's pixels and its
+    # marker, so overlapping bounding boxes do not erase each other
+    imagen_normal = np.zeros((fil, col, 3))
+    for moneda, crop, (min_f, max_f, min_c, max_c) in zip(monedas, circulos_3, cajas):
+        region = imagen_normal[min_f:max_f + 1, min_c:max_c + 1]
+        copiar = moneda | ((crop[:, :, 0] == 255) &amp; (crop[:, :, 1] == 0))
+        region[copiar] = crop[copiar]
+
+    # Paint the markers over the original colour photo
+    img_color_procesada = img.astype(float)
+    for y in range(fil):
+        for x in range(col):
+            if imagen_normal[y, x, 1] &lt;= 10 and imagen_normal[y, x, 0] &gt;= 10:
+                img_color_procesada[y, x] = (255, 0, 0)
+
+    print(f"{'coin':&gt;4} {'x (px)':&gt;8} {'y (px)':&gt;8} {'area m00 (px)':&gt;14}")
+    for h, (moneda, (min_f, _, min_c, _)) in enumerate(zip(monedas, cajas)):
+        x0 = min_c + centros[0, h] - 1               # 0-based image coordinates
+        y0 = min_f + centros[1, h] - 1
+        print(f"{h + 1:&gt;4} {x0:8.1f} {y0:8.1f} {moneda.sum():14.0f}")
+
+    # ---------------- figures (the MATLAB script opened one window per step) ----
+    fig, ax = plt.subplots(1, 4, figsize=(16, 4.4))
+    for a, im, t in zip(ax, [img, img_gris, img_bw, img_bw_3],
+                        ["Input", "img_a_gris", f"Threshold T = {T:g}", f"Median {k}x{k} + imbinarize"]):
+        a.imshow(im, cmap=None if im.ndim == 3 else "gray")
+        a.set_title(t)
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "matlab_port_pipeline.png"), dpi=100)
+
+    n = len(circulos_3)
+    ncol = min(n, 4)
+    nfil = int(np.ceil(n / ncol))
+    fig, ax = plt.subplots(nfil, ncol, figsize=(3 * ncol, 3.2 * nfil), squeeze=False)
+    for i, a in enumerate(ax.flat):
+        a.axis("off")
+        if i &lt; n:
+            a.imshow(circulos_3[i].astype(np.uint8))
+            a.set_title(f"Moneda {i + 1}")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "matlab_port_isolated.png"), dpi=100)
+
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6 * fil / col + 0.6))
+    ax[0].imshow(imagen_normal.astype(np.uint8))
+    ax[0].set_title("Crops put back together")
+    ax[1].imshow(img_color_procesada.astype(np.uint8))
+    ax[1].set_title(f"{N_monedas} coins and their centroids")
+    for a in ax:
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "matlab_port_centroids.png"), dpi=100)
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>Identificador_Objetos_Matlab.m <span>· 172 lines</span></summary><pre><code>clc;clear;close all
+
+img=imread("monedas_3.jpg");
+img_gris=img_a_gris(img);
+
+[fil,col]=size(img_gris);   
+img_bw=zeros(size(img_gris));
+T=220;
+img_bin=imbinarize(img_gris/255);
+
+for y=1:fil
+    for x=1:col
+        if img_gris(y,x)&gt;=T
+            img_bw(y,x)=0;
+        else
+            img_bw(y,x)=1;
+        end
+    end
+end
+%figure
+%imshow(img_bw)
+
+%Filtro Mediana
+k=15;
+lim=floor(k/2);
+img_bw_2=zeros(size(img_bw));
+
+
+for i=1+lim:fil-lim
+    for j=1+lim:col-lim
+        v_c=img_bw(i-lim:i+lim, j-lim:j+lim);
+        mediana=median(v_c,"all");
+        img_bw_2(i,j)=mediana;
+    end
+end
+
+img_bw_3=imbinarize(img_bw_2);
+figure
+imshow(img_bw_3);
+
+[label,N_monedas]=bwlabel(img_bw_3);
+monedas=cell(1,N_monedas);
+
+for l=1:N_monedas
+    objeto=label==l;
+
+    [f,c]=find(objeto);
+    min_f=min(f);
+    max_f=max(f);
+    min_c=min(c);
+    max_c=max(c);
+
+    moneda_aislada=objeto(min_f:max_f, min_c:max_c);
+    nombre_variable = ['moneda_', num2str(l)];
+    eval([nombre_variable, ' = moneda_aislada;']);
+    monedas{l}=moneda_aislada;
+
+    figure
+    imshow(moneda_aislada);
+    title(['Moneda ',num2str(l)]);
+
+end
+
+%Centroide aka Centro de gravedad [x,y]. y poner las matrices en nueva.
+
+p_0 = 0; q_0 = 0; p_1 = 1; q_1 = 1; p_2=2;q_2=2;p_3=3;q_3=3;
+
+centros=zeros(2,N_monedas);
+
+for h=1:N_monedas
+    moneda=monedas{1,h};
+    [fil_m,col_m]=size(moneda);
+    [Xp,Yp]= meshgrid(1:col_m, 1:fil_m);
+
+    m_00 = sum(sum((Xp.^p_0) .* (Yp.^q_0) .* moneda));
+    m_01 = sum(sum((Xp.^p_0) .* (Yp.^q_1) .* moneda));
+    m_10 = sum(sum((Xp.^p_1) .* (Yp.^q_0) .* moneda));
+    m_11 = sum(sum((Xp.^p_1) .* (Yp.^q_1) .* moneda));
+    
+    %Centro De gravedad
+    centros(1,h)=m_10/m_00;
+    centros(2,h)=m_01/m_00;
+
+end
+
+centros=round(centros);
+canales_color=cell(3,N_monedas);
+
+
+imagen_normal=zeros(fil,col,3);
+circulos_3=cell(1,N_monedas);
+
+for t=1:N_monedas
+
+    R=zeros(size(monedas{1,t}));
+    nombre_variable=(['R_',num2str(t)]);
+    eval([nombre_variable, '=R']);
+    canales_color{1,t}=R;
+   
+    nombre_variable=(['G_',num2str(t)]);
+    eval([nombre_variable, '=R']);
+    canales_color{2,t}=R;
+
+    nombre_variable=(['B_',num2str(t)]);
+    eval([nombre_variable, '=R']);
+    canales_color{3,t}=R;
+
+    canales_color{1,t}=monedas{1,t}*255;
+    canales_color{2,t}=monedas{1,t}*255;
+    canales_color{3,t}=monedas{1,t}*255;
+
+    [fil_rep,col_rep]=size(monedas{1,t});
+
+    for y=1:fil_rep
+        for x=1:col_rep
+            if (x==centros(1,t))&amp;&amp;(y==centros(2,t))
+                canales_color{1,t}(y-5:y+5,x-5:x+5)=255;
+                canales_color{2,t}(y-5:y+5,x-5:x+5)=0;
+                canales_color{3,t}(y-5:y+5,x-5:x+5)=0;
+            end
+        end
+    end
+
+    imagen_f1=cat(3,canales_color{1,t},canales_color{2,t},canales_color{3,t});
+    circulos_3{1,t}=imagen_f1;
+
+    figure
+    imshow(imagen_f1/255)
+    title(['Moneda ',num2str(t)]);
+
+end
+
+for g=1:N_monedas
+
+    objeto =label == g; 
+    [f, c] = find(objeto);
+    min_f = min(f);
+    max_f = max(f);
+    min_c = min(c);
+    max_c = max(c);
+
+    mascara = objeto(min_f:max_f, min_c:max_c);
+
+    for k = 1:3  
+        imagen_normal(min_f:max_f, min_c:max_c, k) = circulos_3{1,g}(:, :, k) .*mascara;
+    end
+end
+
+figure
+imshow(imagen_normal/255)
+img_color_procesada=zeros(size(img));
+
+for y=1:fil
+    for x=1:col
+        
+        if (imagen_normal(y,x,2)&lt;=10)&amp;&amp;(imagen_normal(y,x,1)&gt;=10)
+            img_color_procesada(y,x,1)=255;
+            img_color_procesada(y,x,2)=0;
+            img_color_procesada(y,x,3)=0;
+        else
+            img_color_procesada(y,x,1)=img(y,x,1);
+            img_color_procesada(y,x,2)=img(y,x,2);
+            img_color_procesada(y,x,3)=img(y,x,3);
+            
+        end
+        
+    end
+end
+figure
+imshow(img)
+figure
+imshow(img_color_procesada/255)</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

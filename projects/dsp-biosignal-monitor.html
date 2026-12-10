@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real-time ECG, EMG and EEG monitor · Carlos Lerdo</title>
+<meta name="description" content="A board streams one biosignal over USB serial; Python filters each sample as it arrives, detects heartbeats with Pan-Tompkins and classifies muscle and brain activity from band energy.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Real-time ECG, EMG and EEG monitor</h1>
+  <p class="tagline">A board streams a biosignal over USB serial; Python filters every sample as it arrives, finds heartbeats with Pan-Tompkins and classifies muscle and brain activity from band energy.</p>
+  <p class="meta"><span class="badge">Coursework</span> Jul 2025 · Biological Signal Processing, UPIITA-IPN · Stack: Python, SciPy, Matplotlib, pyserial, microcontroller</p>
+
+  <figure>
+    <img src="../img/dsp-biosignal-monitor-ecg.png" width="1100" height="640" alt="Three stacked plots over six seconds of ECG: the replayed raw signal with black triangles at the reference beats and one beat marked PVC; the band-pass output; and the Pan-Tompkins moving-window integral, with a dashed threshold line at 45 000 and a black dot on each detection.">
+    <figcaption>The ECG monitor's processing on a replayed public record (AHA 0001): every beat, the PVC included, crosses the threshold once.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>2,277 / 2,278</b><span>beats detected in 30 min of annotated ECG</span></li>
+    <li><b>2</b><span>false detections</span></li>
+    <li><b>71.9 BPM</b><span>median heart rate (72.1 from the annotations)</span></li>
+    <li><b>3</b><span>signals: ECG, EMG, EEG</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The PC side of a biosignal acquisition setup. A microcontroller board digitises one signal and sends it over USB serial, one text line per sample (<code>"a,b\n"</code> at 115200 baud; the scripts use the second value). One Python script per signal filters each sample as it arrives, keeping the filter state between samples, and draws the signal live with Matplotlib:</p>
+  <ul>
+    <li><b>ECG</b> (500 Hz): band-pass, Pan-Tompkins QRS detection, heart rate and a bradycardia / normal / tachycardia label.</li>
+    <li><b>EMG</b> (1000 Hz): band-pass, energy of the last second, and a command byte sent back to the board for relaxed, pronation or contraction.</li>
+    <li><b>EEG</b> (250 Hz): beta (13–30 Hz) or alpha (8–13 Hz) band-pass and band energy; high beta energy is reported as "High attention".</li>
+  </ul>
+  <p>The course folder also holds Multisim simulations of the analog front end (for example <code>Instrumental_OP.ms13</code>, <code>Filtro_PasaBandaECG.ms13</code>, <code>PasaAltas_1hzCuartoOrden.ms13</code> and <code>Filtro&nbsp;Nocht.ms13</code>); they are not covered on this page. The board firmware was not in the folder.</p>
+
+  <h2>My part</h2>
+  <p>The monitor scripts are from my course folder (<code>ECG.py</code>, <code>EMG.py</code>, <code>beta.py</code> and <code>Alfa.py</code>). For this portfolio they were cleaned up, their bugs were fixed, and a replay mode was added so they can be tested without the board.</p>
+
+  <h2>How it works</h2>
+  <h3>Filtering in real time</h3>
+  <p>Every script designs a Butterworth band-pass with SciPy and calls <code>lfilter</code> on one sample at a time, passing the filter state (<code>zi</code>) from each call to the next, so the result is the same as filtering the whole recording at once. A Matplotlib animation timer (every 20 ms) reads all the complete lines waiting on the port, processes each sample and redraws.</p>
+
+  <h3>ECG: Pan-Tompkins</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Stage</th><th>Operation</th></tr>
+      <tr><td>Band-pass</td><td>Butterworth 0.1–100 Hz, 3rd order</td></tr>
+      <tr><td>Low-pass</td><td>y[n] = 2y[n−1] − y[n−2] + x[n] − 2x[n−6] + x[n−12]</td></tr>
+      <tr><td>High-pass</td><td>y[n] = y[n−1] + (−x[n] + 32x[n−16] − 32x[n−17] + x[n−32]) / 2</td></tr>
+      <tr><td>Derivative</td><td>(−x[n−4] − 2x[n−3] + 2x[n−1] + x[n]) / 8</td></tr>
+      <tr><td>Second derivative</td><td>x[n] − 2x[n−1] + x[n−2] (not in the original algorithm; kept from the course script)</td></tr>
+      <tr><td>Squaring</td><td>x[n]²</td></tr>
+      <tr><td>Moving-window integral</td><td>mean of the last 20 samples (40 ms)</td></tr>
+      <tr><td>Detection</td><td>integral above 45 000, at least 70 ms after the previous beat</td></tr>
+      <tr><td>Heart rate</td><td>60 / R-R interval; below 60 BPM bradycardia, 60–100 normal, above 100 tachycardia</td></tr>
+    </table>
+  </div>
+  <p>The high-pass is the line that changed. The course script had <code>32x[n−16]&nbsp;−&nbsp;y[n−1]&nbsp;+&nbsp;x[n]&nbsp;−&nbsp;x[n−32]</code>, which has a pole on the unit circle at z = −1 and a gain of 16 at DC: it did not block low frequencies at all. The fixed line is the Pan-Tompkins high-pass, 16 × (a 16-sample delay minus a 32-point moving average). The factor 16 keeps the pass-band gain of the original, so the hand-tuned threshold keeps its scale.</p>
+  <figure>
+    <img src="../img/dsp-biosignal-monitor-highpass.png" width="850" height="340" alt="Gain of the high-pass stage from 0 to 250 Hz. The original line is flat at about 24 dB at low frequencies and rises towards 250 Hz. The fixed one starts far below 0 dB at DC and levels off near 24 dB from about 15 Hz.">
+    <figcaption>The Pan-Tompkins high-pass stage, as written and fixed (24 dB = a gain of 16).</figcaption>
+  </figure>
+
+  <h3>EMG: energy classes</h3>
+  <p>Once per second, <code>emg_monitor.py</code> takes the last second of the filtered EMG (Butterworth band-pass 50–150 Hz, 4th order), applies a Hamming window and sums the FFT power between 80 and 250 Hz. Fixed thresholds, tuned by hand on the original electrodes, turn that energy into a state and a byte sent back to the board:</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Energy, 80–250 Hz</th><th>State</th><th>Byte sent</th></tr>
+      <tr><td>below 7 × 10⁵</td><td>relaxed</td><td><code>A</code></td></tr>
+      <tr><td>1.8 × 10⁶ to 5 × 10⁶</td><td>pronation</td><td><code>C</code></td></tr>
+      <tr><td>above 1.3 × 10⁷</td><td>contraction</td><td><code>B</code></td></tr>
+      <tr><td>in between</td><td>none</td><td>nothing</td></tr>
+    </table>
+  </div>
+
+  <h3>EEG: band energy</h3>
+  <p><code>eeg_monitor.py</code> filters the EEG with a 4th-order Butterworth band-pass, beta (13–30 Hz) by default or alpha (8–13 Hz) with <code>--band&nbsp;alpha</code>, and computes the same windowed energy over the last second. Beta energy above 10⁶ is reported as "High attention". The course folder had two copies of this script: <code>Alfa.py</code> was named alpha but still filtered 13–30 Hz, so the two were merged into one script with a band option. No alpha threshold existed, so for alpha only the energy is printed.</p>
+
+  <h3>Testing without the board</h3>
+  <p><code>replay_serial.py</code> stands in for <code>serial.Serial</code>: it serves lines in the same <code>"a,b\n"</code> format at the real sample rate, from a CSV file or from a synthetic signal, and records the bytes the script writes back. Each monitor takes <code>--replay</code> instead of <code>--port</code>, so everything after the port runs unchanged.</p>
+  <figure>
+    <img src="../img/dsp-biosignal-monitor-gui.png" width="1200" height="1000" alt="The monitor window: four stacked plots of 500 samples each, showing the raw ECG, the filtered ECG, the Pan-Tompkins output with one bump, and the detected-beat trace with a single spike.">
+    <figcaption>The live ECG window, drawn by the monitor's own update loop from the replay (saved to a file, since the run was headless).</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>No board was available, so the live serial path was not run and no port was opened. Everything after the port was tested with recorded or synthetic data.</p>
+
+  <h3>ECG on 30 minutes of annotated data</h3>
+  <p>The ECG processing (the same functions, called sample by sample) was run on the annotated 30 minutes of record 0001 of the <a href="https://doi.org/10.13026/C27P4P">AHA Database sample on PhysioNet</a>: 2,278 reference beats, 2,164 normal and 114 premature ventricular contractions (PVCs). The record was resampled from 250 to 500 Hz and scaled so that 1 mV = 60 units, which puts the R waves in the ±100 range of the original plots. Each detection was matched to a reference beat within ±150 ms, after removing the constant 78 ms delay of the filters:</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Version</th><th>Detected</th><th>Missed</th><th>False detections</th></tr>
+      <tr><td>Course script (original high-pass)</td><td>2,276</td><td>2</td><td>2</td></tr>
+      <tr><td>Fixed high-pass</td><td>2,277</td><td>1 (a PVC)</td><td>2</td></tr>
+    </table>
+  </div>
+  <p>The median heart rate from the detections is 71.9 BPM, against 72.1 BPM from the annotations. The band-pass in front of the Pan-Tompkins stages hid most of the high-pass error, which is why the original already worked on this record. The 60 s excerpt included in the code folder gives 72 detections for 72 reference beats. The threshold of 45 000 depends on the amplifier gain and the electrodes, so with other hardware it has to be tuned again.</p>
+
+  <h3>EMG and EEG on synthetic signals</h3>
+  <p>There were no EMG or EEG recordings, so <code>replay_serial.py</code> builds synthetic test signals whose amplitudes were chosen to land in each class. They test the code path (filter, FFT energy, thresholds, command), not the physiology.</p>
+  <figure>
+    <img src="../img/dsp-biosignal-monitor-emg.png" width="1100" height="560" alt="Top: 12 s of synthetic EMG, a quiet baseline with strong bursts at 2–4 s and 10–12 s and a weaker one at 6–8 s. Bottom: energy per second on a log scale with the three thresholds; the strong bursts are classified as contraction and send B, the weak one as pronation and sends C, the rest as relaxed and send A.">
+    <figcaption>EMG: the expected class and byte in every second of the synthetic signal.</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/dsp-biosignal-monitor-eeg.png" width="1100" height="660" alt="Top: 16 s of synthetic EEG with a 10 Hz burst at 4–8 s and a larger 20 Hz burst at 10–14 s. Middle: the alpha and beta filter outputs. Bottom: alpha and beta energy per second on a log scale; beta crosses the 1e6 line only during the 20 Hz burst.">
+    <figcaption>EEG: beta energy crosses the "High attention" threshold only during the 20 Hz burst; alpha energy rises by two to three orders of magnitude during the 10 Hz burst.</figcaption>
+  </figure>
+
+  <h3>Fixes</h3>
+  <ul>
+    <li><b>Serial parsing.</b> In all the course scripts the line buffer was only cleared after a parse error, so each new line was appended to the old ones. With integer data the value froze (<code>100,&nbsp;101,&nbsp;102…</code> was read as <code>100,&nbsp;100501,&nbsp;100501…</code>); with decimals every other sample was lost. Now each complete line is parsed on its own, and a line cut by a read timeout waits for the rest: 3,500 replayed lines give 3,500 identical samples in all three scripts.</li>
+    <li><b>High-pass.</b> Fixed as described above (2,276 → 2,277 beats detected).</li>
+    <li><b>Heart rate.</b> The R-R interval was measured with <code>time.time()</code> between detections, but samples arrive in bursts at each 20 ms redraw, so it carried the serial and plotting latency. It is now counted in samples, (index − last index) / fs.</li>
+    <li><b>Port.</b> The port was hard-coded (<code>COM8</code>, <code>COM4</code>); it is now <code>--port</code> and <code>--baud</code>.</li>
+  </ul>
+  <p><a href="../code/dsp-biosignal-monitor/README.md">Full list of fixes</a>.</p>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Replace the fixed thresholds with adaptive ones: Pan-Tompkins' running signal and noise levels for the ECG, and a short calibration per person for EMG and EEG, so the scripts work with other electrodes and gains.</li>
+      <li>Close the gaps between the EMG classes (energies from 7 × 10⁵ to 1.8 × 10⁶ and from 5 × 10⁶ to 1.3 × 10⁷ produce no state), and sum the energy over the band the filter passes: the filter stops at 150 Hz but the energy is summed up to 250 Hz.</li>
+      <li>Send binary frames with a sample counter from the board, so a lost or corrupted sample shows up instead of silently changing the signal.</li>
+      <li>Record real, labelled EMG and EEG sessions to set and evaluate the thresholds; the synthetic tests only show that the code does what it says.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of my course scripts. Each one needs <code>--port</code> (a real board) or <code>--replay</code> (a CSV file or a synthetic signal, no port is opened).</p>
+  <ul class="files">
+    <li><a href="../code/dsp-biosignal-monitor/ecg_monitor.py">ecg_monitor.py</a> · band-pass, Pan-Tompkins, heart rate (from ECG.py)</li>
+    <li><a href="../code/dsp-biosignal-monitor/emg_monitor.py">emg_monitor.py</a> · band energy → relaxed / pronation / contraction, command to the board (from EMG.py)</li>
+    <li><a href="../code/dsp-biosignal-monitor/eeg_monitor.py">eeg_monitor.py</a> · beta or alpha band energy (from beta.py and Alfa.py)</li>
+    <li><a href="../code/dsp-biosignal-monitor/replay_serial.py">replay_serial.py</a> · serial stand-in that replays a CSV file or a synthetic signal (new)</li>
+    <li><a href="../code/dsp-biosignal-monitor/data/aha0001_ecg_500hz.csv">data/aha0001_ecg_500hz.csv</a> · 60 s of AHA record 0001 at 500 Hz (PhysioNet, ODC-By 1.0)</li>
+    <li><a href="../code/dsp-biosignal-monitor/README.md">README.md</a> · how to run, what was tested, full list of fixes, data source</li>
+  </ul>
+  <details class="code"><summary>ecg_monitor.py <span>· 243 lines</span></summary><pre><code>"""
+ecg_monitor.py - real-time ECG monitor: band-pass filter, Pan-Tompkins QRS detection, heart rate
+
+What it does
+    Reads the ECG streamed by a microcontroller over serial (one line "a,b" per
+    sample at 500 Hz; b is the raw sample), and for every sample:
+        1. Butterworth band-pass 0.1-100 Hz (3rd order), filter state kept between samples
+        2. Pan-Tompkins stages: low-pass, high-pass, derivative, second derivative,
+           squaring, moving-window integration (MWI)
+        3. R-peak detection: MWI above a fixed threshold, outside a refractory period
+        4. Heart rate from the R-R interval, labelled bradycardia (&lt; 60 BPM),
+           normal (60-100) or tachycardia (&gt; 100), printed on every beat
+    Four live plots: raw, filtered, Pan-Tompkins output, detected beats.
+
+How to run
+    python ecg_monitor.py --port COM8                 board on COM8 at 115200 baud
+    python ecg_monitor.py --port /dev/ttyACM0 --baud 115200
+    python ecg_monitor.py --replay data/aha0001_ecg_500hz.csv
+        no hardware: replays 60 s of a public ECG record at real speed
+        (scaled so 1 mV = 60 units, the range of the original plots; see README)
+    --threshold sets the MWI threshold (default 45000, tuned on the original hardware).
+
+Inputs
+    Serial lines "a,b\\n" at 500 samples/s; only b (raw ECG, ADC units) is used.
+    Needs numpy, scipy, matplotlib, and pyserial for a real board.
+"""
+import argparse
+import time
+from collections import deque
+
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from scipy.signal import butter, lfilter, lfilter_zi
+
+# =================== Parameters =================== #
+fs = 500            # sampling rate of the board (Hz)
+ventana = 500       # samples on screen
+N = 20              # moving-window integrator length (samples)
+lowcut = 0.1
+highcut = 100.0
+UMBRAL_MWI = 45000  # fixed MWI threshold, tuned on the original hardware (--threshold to change)
+REFRACTARIO = int(0.07 * fs)  # refractory period: 70 ms
+
+# =================== Buffers =================== #
+raw_data = deque([0] * ventana, maxlen=ventana)
+filt_data = deque([0] * ventana, maxlen=ventana)
+pan_data = deque([0] * ventana, maxlen=ventana)
+pulsos = deque([0] * ventana, maxlen=ventana)
+
+x_lp = deque([0] * 13, maxlen=13)
+y_lp = deque([0] * 3, maxlen=3)
+x_hp = deque([0] * 33, maxlen=33)
+y_hp = deque([0] * 2, maxlen=2)
+deriv_buffer = deque([0] * 5, maxlen=5)
+der2_buffer = deque([0] * 3, maxlen=3)
+int_buffer = deque([0] * N, maxlen=N)
+
+# ===== Detection state (global sample index) ===== #
+muestra_idx = 0
+ultimo_pico_idx = -REFRACTARIO
+bpm_actual = 0
+estado_actual = "No data"
+primer_pico_detectado = False
+picos_idx = []      # sample index of every detection (used by the offline check)
+
+
+# =================== Band-pass filter =================== #
+def butter_bandpass(lowcut, highcut, fs, order=3):
+    nyq = 0.5 * fs
+    low = lowcut / nyq
+    high = highcut / nyq
+    return butter(order, [low, high], btype='band')
+
+
+b_bandpass, a_bandpass = butter_bandpass(lowcut, highcut, fs)
+z_state = lfilter_zi(b_bandpass, a_bandpass) * 0
+
+
+def aplicar_filtro(x, state_bandpass):
+    """Filter one sample and return the new filter state (real-time filtering)."""
+    y_bandpass, new_state = lfilter(b_bandpass, a_bandpass, [x], zi=state_bandpass)
+    return y_bandpass[0], new_state
+
+
+# =================== Pan-Tompkins stages =================== #
+def filtro_lowpass(x):
+    # y[n] = 2y[n-1] - y[n-2] + x[n] - 2x[n-6] + x[n-12]
+    x_lp.append(x)
+    y = (2 * y_lp[-1]) - y_lp[-2] + x_lp[-1] - 2 * x_lp[-7] + x_lp[0]
+    y_lp.append(y)
+    return y
+
+
+def filtro_highpass(x):
+    # Pan-Tompkins high-pass (all-pass delay minus a 32-point moving sum):
+    #   y[n] = y[n-1] + (-x[n] + 32x[n-16] - 32x[n-17] + x[n-32]) / 2
+    # The original had y = 32x[n-16] - y[n-1] + x[n] - x[n-32]: a pole at z = -1 and
+    # a gain of 16 at DC, i.e. not a high-pass (see README). The /2 keeps the
+    # pass-band gain at 16, as before, so the MWI threshold keeps its scale.
+    x_hp.append(x)
+    y = y_hp[-1] + (-x_hp[-1] + 32 * x_hp[-17] - 32 * x_hp[-18] + x_hp[0]) / 2
+    y_hp.append(y)
+    return y
+
+
+def filtro_derivativo(x):
+    deriv_buffer.append(x)
+    return (-deriv_buffer[0] - 2 * deriv_buffer[1] + 2 * deriv_buffer[3] + deriv_buffer[4]) / 8
+
+
+def filtro_seg_derivada(x):
+    der2_buffer.append(x)
+    return der2_buffer[2] - 2 * der2_buffer[1] + der2_buffer[0]
+
+
+def filtro_cuadrado(x):
+    return x ** 2
+
+
+def filtro_integrador(x):
+    int_buffer.append(x)
+    return sum(int_buffer) / N
+
+
+# =================== One sample through the whole chain =================== #
+def procesar_muestra(y_r):
+    """Filter, run Pan-Tompkins and check for a beat. Returns True on a detection."""
+    global z_state, muestra_idx, ultimo_pico_idx, bpm_actual, estado_actual, primer_pico_detectado
+
+    raw_data.append(y_r)
+    y_filtrado, z_state = aplicar_filtro(y_r, z_state)
+    filt_data.append(y_filtrado)
+
+    lp = filtro_lowpass(y_filtrado)
+    hp = filtro_highpass(lp)
+    der = filtro_derivativo(hp)
+    der2 = filtro_seg_derivada(der)
+    sqr = filtro_cuadrado(der2)
+    mwi = filtro_integrador(sqr)
+    pan_data.append(mwi)
+
+    muestra_idx += 1
+    if mwi &gt; UMBRAL_MWI and (muestra_idx - ultimo_pico_idx) &gt; REFRACTARIO:
+        pulsos.append(1)
+        picos_idx.append(muestra_idx)
+        if primer_pico_detectado:
+            # R-R interval from the sample count (exact at a known fs). The original
+            # used time.time(), which is off by the serial/plot latency.
+            rr_interval = (muestra_idx - ultimo_pico_idx) / fs
+            bpm_actual = 60 / rr_interval
+            if 20 &lt; bpm_actual &lt; 250:   # ignore physiologically impossible values
+                if bpm_actual &gt; 100:
+                    estado_actual = f"Tachycardia ({bpm_actual:.0f} BPM)"
+                elif bpm_actual &lt; 60:
+                    estado_actual = f"Bradycardia ({bpm_actual:.0f} BPM)"
+                else:
+                    estado_actual = f"Normal ({bpm_actual:.0f} BPM)"
+                print(estado_actual)
+        ultimo_pico_idx = muestra_idx
+        primer_pico_detectado = True
+        return True
+    pulsos.append(0)
+    return False
+
+
+# =================== Serial reading =================== #
+buffer = ""
+
+
+def leer_puerto(port):
+    """Read every complete line waiting on the port and process its raw sample."""
+    global buffer
+    while port.in_waiting &gt; 0:
+        buffer += port.readline().decode('utf-8', errors='ignore')
+        if not buffer.endswith('\n'):
+            continue                     # partial line (read timed out): wait for the rest
+        line, buffer = buffer.strip(), ""  # one line at a time (the original never reset the
+        parts = line.split(',')            # buffer, so lines were glued together)
+        if len(parts) &lt; 2:
+            continue
+        try:
+            y_r = float(parts[1])
+        except ValueError:
+            continue                     # malformed line: skip it
+        procesar_muestra(y_r)
+
+
+# =================== Main =================== #
+def main():
+    global UMBRAL_MWI
+    ap = argparse.ArgumentParser(description="Real-time ECG monitor (Pan-Tompkins).")
+    ap.add_argument("--port", help="serial port of the board, e.g. COM8 or /dev/ttyACM0")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--replay", help="CSV file to replay instead of a serial port")
+    ap.add_argument("--threshold", type=float, default=UMBRAL_MWI, help="MWI detection threshold")
+    args = ap.parse_args()
+    UMBRAL_MWI = args.threshold
+
+    if args.replay:
+        from replay_serial import open_source
+        arduino = open_source(args.replay, fs)
+    elif args.port:
+        import serial
+        arduino = serial.Serial(args.port, args.baud, timeout=0.1)
+        time.sleep(2)   # the board resets when the port opens
+    else:
+        ap.error("give --port or --replay")
+
+    fig, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, figsize=(12, 10), sharex=True)
+    line_raw, = ax1.plot([], [], 'r-', label='Raw')
+    line_filt, = ax2.plot([], [], 'b-', label='Filtered')
+    line_pan, = ax3.plot([], [], 'k-', label='Pan-Tompkins (MWI)')
+    line_pulsos, = ax4.plot([], [], 'g-', label='Detected beats')
+    for ax in (ax1, ax2, ax3, ax4):
+        ax.set_xlim(0, ventana)
+        ax.grid(True)
+        ax.legend(loc='upper right')
+    ax1.set_ylim(-100, 100)
+    ax2.set_ylim(-100, 100)
+    ax3.set_ylim(0, 0.25e6)
+    ax4.set_ylim(-0.2, 1.2)
+    ax1.set_title('Raw signal')
+    ax2.set_title('Filtered signal')
+    ax3.set_title('Pan-Tompkins')
+    ax4.set_title('Detected beats')
+    ax4.set_xlabel(f'Sample (fs = {fs} Hz)')
+
+    def update(frame):
+        leer_puerto(arduino)
+        line_raw.set_data(range(len(raw_data)), raw_data)
+        line_filt.set_data(range(len(filt_data)), filt_data)
+        line_pan.set_data(range(len(pan_data)), pan_data)
+        line_pulsos.set_data(range(len(pulsos)), pulsos)
+        return line_raw, line_filt, line_pan, line_pulsos
+
+    ani = animation.FuncAnimation(fig, update, interval=20, blit=True, cache_frame_data=False)
+    plt.tight_layout()
+    plt.show()
+    arduino.close()
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>emg_monitor.py <span>· 176 lines</span></summary><pre><code>"""
+emg_monitor.py - real-time EMG monitor: band-pass filter, FFT band energy, muscle state -&gt; command to the board
+
+What it does
+    Reads the EMG streamed by a microcontroller over serial (one line "a,b" per
+    sample at 1000 Hz; b is the raw sample) and:
+        1. filters every sample with a 4th-order Butterworth band-pass 50-150 Hz
+           (filter state kept between samples)
+        2. once per second, takes the last 1 s of filtered signal, applies a
+           Hamming window, computes the FFT and sums |X|^2 over 80-250 Hz
+        3. classifies the energy with fixed thresholds and sends one byte back:
+               energy &gt; 1.3e7           -&gt; "CONTRACTION" -&gt; 'B'
+               1.8e6 &lt;= energy &lt;= 5e6   -&gt; "PRONATION"   -&gt; 'C'
+               energy &lt; 7e5             -&gt; "RELAXED"     -&gt; 'A'
+               anything else            -&gt; no command
+    Two live plots: raw and filtered signal.
+
+How to run
+    python emg_monitor.py --port COM8 [--baud 115200]
+    python emg_monitor.py --replay synthetic-emg
+        no hardware: replays a synthetic test signal (relaxed / strong / weak bursts);
+        the bytes that would go to the board are printed instead
+
+Inputs
+    Serial lines "a,b\\n" at 1000 samples/s; only b (raw EMG, ADC units) is used.
+    The thresholds were tuned on the original electrodes and amplifier.
+"""
+import argparse
+import time
+from collections import deque
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from scipy.signal import butter, lfilter, lfilter_zi
+
+# =================== Parameters =================== #
+fs = 1000        # sampling rate of the board (Hz)
+ventana = 1000   # samples on screen
+lowcut = 50.0
+highcut = 150.0  # an earlier version used 450 Hz
+
+# =================== Buffers =================== #
+raw_data = deque([0] * ventana, maxlen=ventana)
+filt_data = deque([0] * ventana, maxlen=ventana)
+
+
+# =================== Band-pass filter =================== #
+def butter_bandpass(lowcut, highcut, fs, order=4):
+    nyq = 0.5 * fs
+    low = lowcut / nyq
+    high = highcut / nyq
+    return butter(order, [low, high], btype='band')
+
+
+b, a = butter_bandpass(lowcut, highcut, fs)
+z_state = lfilter_zi(b, a) * 0
+
+
+def aplicar_filtro(x, state):
+    y, new_state = lfilter(b, a, [x], zi=state)
+    return y[0], new_state
+
+
+def procesar_muestra(y_r):
+    global z_state
+    raw_data.append(y_r)
+    y_filtrado, z_state = aplicar_filtro(y_r, z_state)
+    filt_data.append(y_filtrado)
+
+
+# =================== FFT analysis =================== #
+def energia_banda(x, fs):
+    """Energy of the last second of x in the 80-250 Hz band (Hamming window)."""
+    ventana_fft = np.array(x)[-fs:] * np.hamming(fs)
+    fft_vals = np.abs(np.fft.rfft(ventana_fft))
+    freqs = np.fft.rfftfreq(fs, 1 / fs)
+    idx_banda = np.where((freqs &gt;= 80) &amp; (freqs &lt;= 250))
+    return np.sum(fft_vals[idx_banda] ** 2)
+
+
+def clasificar(energia):
+    """Fixed, empirically tuned thresholds -&gt; (state, byte for the board or None)."""
+    if energia &gt; 1.3e7:
+        return "CONTRACTION", b'B'
+    elif 1.8e6 &lt;= energia &lt;= 5e6:
+        return "PRONATION", b'C'
+    elif energia &lt; 7e5:
+        return "RELAXED", b'A'
+    return " -- ", None
+
+
+def analizar_estado_muscular(port, x, fs):
+    if len(x) &lt; fs:
+        return  # wait for one second of data
+    energia = energia_banda(x, fs)
+    estado, comando = clasificar(energia)
+    if comando is not None:
+        port.write(comando)
+    print(f"[Muscle state] {estado} | Energy: {energia:.2e}")
+
+
+# =================== Serial reading =================== #
+buffer = ""
+
+
+def leer_puerto(port):
+    """Read every complete line waiting on the port and process its raw sample."""
+    global buffer
+    while port.in_waiting &gt; 0:
+        buffer += port.readline().decode('utf-8', errors='ignore')
+        if not buffer.endswith('\n'):
+            continue                       # partial line: wait for the rest
+        line, buffer = buffer.strip(), ""  # one line at a time (see README)
+        parts = line.split(',')
+        if len(parts) &lt; 2:
+            continue
+        try:
+            y_r = float(parts[1])
+        except ValueError:
+            continue
+        procesar_muestra(y_r)
+
+
+# =================== Main =================== #
+def main():
+    ap = argparse.ArgumentParser(description="Real-time EMG monitor.")
+    ap.add_argument("--port", help="serial port of the board, e.g. COM8 or /dev/ttyACM0")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--replay", help="'synthetic-emg' or a CSV file to replay instead of a port")
+    args = ap.parse_args()
+
+    if args.replay:
+        from replay_serial import open_source
+        arduino = open_source(args.replay, fs)
+    elif args.port:
+        import serial
+        arduino = serial.Serial(args.port, args.baud, timeout=0.1)
+        time.sleep(2)
+    else:
+        ap.error("give --port or --replay")
+
+    plt.style.use("dark_background")
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
+    fig.patch.set_facecolor('#222222')
+    line_raw, = ax1.plot([], [], color='#00FF00', linewidth=1.5, label='Raw signal')
+    line_filt, = ax2.plot([], [], color='#00F5A0', linewidth=1.5, label='Filtered (50-150 Hz)')
+    for ax in (ax1, ax2):
+        ax.set_xlim(0, ventana)
+        ax.set_facecolor('#2c2c2c')
+        ax.grid(True, color='#444444')
+        ax.legend(loc='upper right', facecolor='#2c2c2c', edgecolor='white', labelcolor='white')
+    ax1.set_ylim(-200, 200)
+    ax2.set_ylim(-100, 100)
+    ax1.set_title('Raw signal')
+    ax2.set_title('Filtered signal (50-150 Hz)')
+
+    ultimo_analisis = [time.time()]
+
+    def update(frame):
+        leer_puerto(arduino)
+        if time.time() - ultimo_analisis[0] &gt; 1:   # once per second
+            analizar_estado_muscular(arduino, filt_data, fs)
+            ultimo_analisis[0] = time.time()
+        line_raw.set_data(range(len(raw_data)), raw_data)
+        line_filt.set_data(range(len(filt_data)), filt_data)
+        return line_raw, line_filt
+
+    ani = animation.FuncAnimation(fig, update, interval=20, blit=True, cache_frame_data=False)
+    plt.tight_layout()
+    plt.show()
+    arduino.close()
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>eeg_monitor.py <span>· 173 lines</span></summary><pre><code>"""
+eeg_monitor.py - real-time EEG band monitor (beta 13-30 Hz or alpha 8-13 Hz)
+
+What it does
+    Reads the EEG streamed by a microcontroller over serial (one line "a,b" per
+    sample at 250 Hz; b is the raw sample) and:
+        1. filters every sample with a 4th-order Butterworth band-pass for the
+           chosen band (filter state kept between samples)
+        2. once per second, takes the last 1 s of filtered signal, applies a
+           Hamming window and sums |X|^2 inside the band
+        3. beta band: energy &gt; 1e6 -&gt; "High attention", otherwise "Normal"
+           alpha band: the energy is printed (no threshold was set for it)
+    Two live plots: raw and filtered signal.
+
+How to run
+    python eeg_monitor.py --port COM4                  beta band (default)
+    python eeg_monitor.py --port COM4 --band alpha
+    python eeg_monitor.py --replay synthetic-eeg       no hardware: synthetic test signal
+
+Inputs
+    Serial lines "a,b\\n" at 250 samples/s; only b (raw EEG, ADC units) is used.
+    The 1e6 threshold was tuned on the original electrodes and amplifier.
+"""
+import argparse
+import time
+from collections import deque
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from scipy.signal import butter, lfilter, lfilter_zi
+
+# =================== EEG parameters =================== #
+fs = 250            # sampling rate (Hz)
+ventana = fs * 4    # 4 s on screen
+BANDAS = {          # (low, high) in Hz, threshold on the band energy (None = only print it)
+    "beta": (13.0, 30.0, 1e6),
+    "alpha": (8.0, 13.0, None),
+}
+
+raw_data = deque([0] * ventana, maxlen=ventana)
+filt_data = deque([0] * ventana, maxlen=ventana)
+
+b = a = z_state = None
+lowcut, highcut, umbral = BANDAS["beta"]
+
+
+# =================== Band-pass filter =================== #
+def butter_bandpass(lowcut, highcut, fs, order=4):
+    nyq = 0.5 * fs
+    low = lowcut / nyq
+    high = highcut / nyq
+    return butter(order, [low, high], btype='band')
+
+
+def configurar_banda(nombre):
+    """Design the filter for the chosen band and reset its state."""
+    global b, a, z_state, lowcut, highcut, umbral
+    lowcut, highcut, umbral = BANDAS[nombre]
+    b, a = butter_bandpass(lowcut, highcut, fs)
+    z_state = lfilter_zi(b, a) * 0
+
+
+def aplicar_filtro(x, state):
+    y, new_state = lfilter(b, a, [x], zi=state)
+    return y[0], new_state
+
+
+def procesar_muestra(y_r):
+    global z_state
+    raw_data.append(y_r)
+    y_filtrado, z_state = aplicar_filtro(y_r, z_state)
+    filt_data.append(y_filtrado)
+
+
+# =================== Band energy =================== #
+def energia_banda(x, fs):
+    ventana_fft = np.array(x)[-fs:] * np.hamming(fs)
+    fft_vals = np.abs(np.fft.rfft(ventana_fft))
+    freqs = np.fft.rfftfreq(fs, 1 / fs)
+    idx = np.where((freqs &gt;= lowcut) &amp; (freqs &lt;= highcut))
+    return np.sum(fft_vals[idx] ** 2)
+
+
+def analizar_banda(x, fs, nombre):
+    if len(x) &lt; fs:
+        return None
+    energia = energia_banda(x, fs)
+    if umbral is None:
+        print(f"[EEG {nombre}] Energy: {energia:.2e}")
+    else:
+        estado = "High attention" if energia &gt; umbral else "Normal"
+        print(f"[EEG {nombre}] State: {estado} | Energy: {energia:.2e}")
+    return energia
+
+
+# =================== Serial reading =================== #
+buffer = ""
+
+
+def leer_puerto(port):
+    """Read every complete line waiting on the port and process its raw sample."""
+    global buffer
+    while port.in_waiting &gt; 0:
+        buffer += port.readline().decode('utf-8', errors='ignore')
+        if not buffer.endswith('\n'):
+            continue                       # partial line: wait for the rest
+        line, buffer = buffer.strip(), ""  # one line at a time (see README)
+        parts = line.split(',')
+        if len(parts) &lt; 2:
+            continue
+        try:
+            y_r = float(parts[1])
+        except ValueError:
+            continue
+        procesar_muestra(y_r)
+
+
+# =================== Main =================== #
+def main():
+    ap = argparse.ArgumentParser(description="Real-time EEG band monitor.")
+    ap.add_argument("--port", help="serial port of the board, e.g. COM4 or /dev/ttyACM0")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--band", choices=sorted(BANDAS), default="beta")
+    ap.add_argument("--replay", help="'synthetic-eeg' or a CSV file to replay instead of a port")
+    args = ap.parse_args()
+    configurar_banda(args.band)
+
+    if args.replay:
+        from replay_serial import open_source
+        arduino = open_source(args.replay, fs)
+    elif args.port:
+        import serial
+        arduino = serial.Serial(args.port, args.baud, timeout=0.1)
+        time.sleep(2)
+    else:
+        ap.error("give --port or --replay")
+
+    plt.style.use("dark_background")
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
+    fig.patch.set_facecolor('#222222')
+    etiqueta = f"{args.band}: {lowcut:g}-{highcut:g} Hz"
+    line_raw, = ax1.plot([], [], color="#219FD0", linewidth=1.5, label='Raw signal')
+    line_filt, = ax2.plot([], [], color='#00BFFF', linewidth=1.5, label=f'Filtered ({etiqueta})')
+    for ax in (ax1, ax2):
+        ax.set_xlim(0, ventana)
+        ax.set_facecolor('#2c2c2c')
+        ax.grid(True, color='#444444')
+        ax.legend(loc='upper right', facecolor='#2c2c2c', edgecolor='white', labelcolor='white')
+    ax1.set_ylim(-20, 50)
+    ax2.set_ylim(-10, 10)
+    ax1.set_title('Raw signal')
+    ax2.set_title(f'Filtered signal ({etiqueta})')   # the original title said 12-40 Hz
+
+    ultimo_analisis = [time.time()]
+
+    def update(frame):
+        leer_puerto(arduino)
+        if time.time() - ultimo_analisis[0] &gt; 1:   # once per second
+            analizar_banda(filt_data, fs, args.band)
+            ultimo_analisis[0] = time.time()
+        line_raw.set_data(range(len(raw_data)), raw_data)
+        line_filt.set_data(range(len(filt_data)), filt_data)
+        return line_raw, line_filt
+
+    ani = animation.FuncAnimation(fig, update, interval=20, blit=True, cache_frame_data=False)
+    plt.tight_layout()
+    plt.show()
+    arduino.close()
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>replay_serial.py <span>· 114 lines</span></summary><pre><code>"""
+replay_serial.py - a stand-in for serial.Serial that replays a signal instead of reading a board
+
+What it does
+    The monitors (ecg_monitor.py, emg_monitor.py, eeg_monitor.py) read lines of
+    the form "a,b\\n" from the microcontroller and use the second value as the
+    raw sample. ReplaySerial offers the same three things they use from pyserial
+    (in_waiting, readline(), write()) and serves a recorded or synthetic signal
+    at its real sampling rate, so the scripts can run without hardware.
+
+    Sources
+        a CSV file      one value per line (or the last column is used)
+        "synthetic-emg" relaxed / weak / strong contraction bursts (band-limited noise)
+        "synthetic-eeg" background noise + 10 Hz alpha burst + 20 Hz beta burst + 60 Hz hum
+    The synthetic signals are test signals, not physiological recordings: their
+    amplitudes were picked so each segment lands in one of the classes the
+    monitors use.
+
+How to use
+    Not run directly; the monitors import it when started with --replay.
+    python -c "import replay_serial as r; print(r.synthetic_emg(1000)[:5])"
+"""
+import time
+import numpy as np
+
+
+class ReplaySerial:
+    """Minimal pyserial look-alike: serves one 'a,b' line per sample at fs samples/s."""
+
+    def __init__(self, samples, fs, realtime=True, loop=True):
+        self.samples = np.asarray(samples, dtype=float)
+        self.fs = fs
+        self.realtime = realtime
+        self.loop = loop
+        self.idx = 0
+        self.t0 = time.time()
+        self.sent = []          # commands written by the script (e.g. b'B' from the EMG monitor)
+
+    @property
+    def in_waiting(self):
+        if not self.loop and self.idx &gt;= len(self.samples):
+            return 0
+        if not self.realtime:
+            return 1
+        due = int((time.time() - self.t0) * self.fs)
+        return max(0, due - self.idx)
+
+    def readline(self):
+        if self.idx &gt;= len(self.samples):
+            if not self.loop:
+                return b""
+            self.idx = 0
+            self.t0 = time.time()
+        v = self.samples[self.idx]
+        self.idx += 1
+        # The board sends two fields; the monitors only use the second one (raw).
+        return f"{v:.4f},{v:.4f}\n".encode()
+
+    def write(self, data):
+        self.sent.append((self.idx, bytes(data)))
+        print(f"  -&gt; to board: {bytes(data)!r}")
+
+    def close(self):
+        pass
+
+
+def load_csv(path):
+    """One sample per line; if there are several columns the last one is used."""
+    data = np.loadtxt(path, delimiter=",", comments="#", ndmin=2)
+    return data[:, -1]
+
+
+def synthetic_emg(fs, seed=0):
+    """12 s: relaxed, contraction, relaxed, weak contraction, relaxed, contraction.
+    Bursts are band-limited Gaussian noise (60-250 Hz) under a smooth envelope."""
+    rng = np.random.default_rng(seed)
+    from scipy.signal import butter, sosfilt
+    sos = butter(4, [60, 250], btype="band", fs=fs, output="sos")
+    n = 12 * fs
+    burst = sosfilt(sos, rng.standard_normal(n))
+    env = np.full(n, 0.8)                                  # relaxed: low activity
+    for start, stop, level in [(2, 4, 40.0), (6, 8, 11.0), (10, 12, 40.0)]:
+        a, b = start * fs, stop * fs
+        ramp = np.sin(np.linspace(0, np.pi, b - a)) ** 0.3  # smooth on/off
+        env[a:b] = np.maximum(env[a:b], level * ramp)
+    return env * burst + 0.3 * rng.standard_normal(n)
+
+
+def synthetic_eeg(fs, seed=0):
+    """16 s at fs: background noise, 10 Hz alpha burst (4-8 s), 20 Hz beta burst (10-14 s),
+    small 60 Hz hum throughout."""
+    rng = np.random.default_rng(seed)
+    n = 16 * fs
+    t = np.arange(n) / fs
+    x = np.cumsum(rng.standard_normal(n)) * 0.05            # slow drift
+    x -= np.convolve(x, np.ones(fs) / fs, mode="same")       # keep the drift bounded
+    x += 1.0 * rng.standard_normal(n)                         # background
+    alpha = (t &gt;= 4) &amp; (t &lt; 8)
+    beta = (t &gt;= 10) &amp; (t &lt; 14)
+    x[alpha] += 8.0 * np.sin(2 * np.pi * 10 * t[alpha])
+    x[beta] += 20.0 * np.sin(2 * np.pi * 20 * t[beta])
+    x += 2.0 * np.sin(2 * np.pi * 60 * t)
+    return x + 15.0                                           # DC offset, as an ADC would give
+
+
+def open_source(replay, fs, realtime=True, scale=1.0):
+    """Build a ReplaySerial for a CSV path or one of the synthetic signal names."""
+    if replay == "synthetic-emg":
+        samples = synthetic_emg(fs)
+    elif replay == "synthetic-eeg":
+        samples = synthetic_eeg(fs)
+    else:
+        samples = load_csv(replay)
+    return ReplaySerial(samples * scale, fs, realtime=realtime)</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

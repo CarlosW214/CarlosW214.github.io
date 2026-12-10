@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plate characters and a mammogram mass · Carlos Lerdo</title>
+<meta name="description" content="One hand-written segmentation pipeline and a rule on the size of each object's bounding box isolate the six characters of a licence plate and a bright mass in a mammogram.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Plate characters and a mammogram mass</h1>
+  <p class="tagline">One segmentation pipeline, two images: a rule on the size of each object picks out the characters of a licence plate and a mass in a mammogram.</p>
+  <p class="meta"><span class="badge">Coursework</span> Mar 2025 · Computer Vision, UPIITA-IPN · Stack: Python, NumPy, scikit-image, Matplotlib</p>
+
+  <figure>
+    <img src="../img/cv-segmentation-tumor-result.jpg" width="986" height="583" alt="Mammogram in grayscale with a bright round mass in the lower right, outlined in cyan, with a red square at its centre.">
+    <figcaption>The mass kept by the size rule (cyan outline) and its centroid (red), on the mammogram used in the assignment.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>17 → 6</b><span>objects → characters on the plate photo</span></li>
+    <li><b>68 → 1</b><span>bright objects → mass region</span></li>
+    <li><b>&gt; 70 px, &lt; 700 px</b><span>height and width rule for a character</span></li>
+    <li><b>T = 150 / 230</b><span>thresholds, plate / mammogram</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The second assignment reused the pipeline of the <a href="cv-coins.html">coin exercise</a>: a grayscale function, a fixed threshold, a median filter, labelling and centroids from the image moments. This time the images were harder: a photo of a licence plate, where the goal was to isolate each character, and a mammogram with a bright mass. In both, labelling returns many more objects than wanted (small text, the plate's frame, the background, bright specks of tissue). The fix was a rule on the size of each object's bounding box, chosen by looking at the sizes of the objects we wanted. The team wrote it up in a short report, “Detección de Letras y Segmentación de Tumor” (1 March 2025).</p>
+
+  <h2>My part</h2>
+  <p>Team assignment (team 7), done together. The two notebooks and the report are from my course folder.</p>
+
+  <h2>How it works</h2>
+  <p>The two scripts share the steps of the coin exercise. Only the parameters change:</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th></th><th>Plate</th><th>Mammogram</th></tr>
+      <tr><th>Object pixels</th><td>dark: gray &lt; 150</td><td>bright: gray ≥ 230</td></tr>
+      <tr><th>Median filter</th><td>15 × 15</td><td>3 × 3</td></tr>
+      <tr><th>Labelling</th><td colspan="2">8-connectivity (<code>skimage.measure.label</code>)</td></tr>
+      <tr><th>Size rule</th><td>height &gt; 70 px and width &lt; 700 px</td><td>70 px &lt; width &lt; 700 px</td></tr>
+      <tr><th>Centroid</th><td colspan="2">m<sub>10</sub>/m<sub>00</sub>, m<sub>01</sub>/m<sub>00</sub> of each object kept</td></tr>
+    </table>
+  </div>
+
+  <h3>The size rule</h3>
+  <p>The threshold of 150 was found by trial and error. After labelling, every object is cropped to its bounding box and kept only if it is tall enough and not too wide. Specks and the small text above the number are too short. The plate's dark frame and the background around the plate are much wider than any character.</p>
+<pre><code>for l in range(1, N_objetos + 1):
+    objeto = (label_img == l)
+    f, c = np.nonzero(objeto)
+    min_f, max_f, min_c, max_c = f.min(), f.max(), c.min(), c.max()
+    objeto_aislado = objeto[min_f:max_f + 1, min_c:max_c + 1]
+    fil_1, col_1 = objeto_aislado.shape
+    if fil_1 &gt; args.min_alto and col_1 &lt; args.max_ancho:     # 70 px, 700 px
+        letras.append((objeto_aislado, (min_f, max_f, min_c, max_c)))
+    else:
+        no.append((objeto_aislado, (min_f, max_f, min_c, max_c)))</code></pre>
+  <figure>
+    <img src="../img/cv-segmentation-plate-filter.png" width="1000" height="663" alt="Binary image of the plate: white characters and frame on black. Six characters have green boxes; the small text, the frame and the background have dashed orange boxes.">
+    <figcaption>All the labelled objects: the six that pass the rule in green, the rest dashed.</figcaption>
+  </figure>
+
+  <h3>Characters and centroids</h3>
+  <p>Each character is cropped, its centroid is computed from the moments and marked with a red square. The original notebook listed the characters in labelling order, which follows the top pixel of each object; on the tilted plate they came out right to left. The cleaned script sorts them left to right. The last step, drawing the boxes and centroids back on the photo, was started in another notebook but crashed; it now works.</p>
+  <figure>
+    <img src="../img/cv-segmentation-plate-chars.png" width="1200" height="327" alt="Six cropped characters, A L E 9 3 1, white on black, each with a red square at its centroid.">
+    <figcaption>The six characters with their centroids.</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/cv-segmentation-plate-result.jpg" width="1000" height="663" alt="Photo of a white plate reading ALE 931 held in a hand, with a cyan box and a red square on each of the six characters.">
+    <figcaption>Result on the plate photo from the assignment: bounding boxes and centroids drawn on the input.</figcaption>
+  </figure>
+
+  <h3>The mammogram</h3>
+  <p>For the mammogram the object is bright, so pixels at 230 or above are kept. A small 3 × 3 median filter removes isolated pixels, and the width rule then drops the thin bright strips and specks of tissue.</p>
+  <figure class="wide">
+    <img src="../img/cv-segmentation-tumor-pipeline.jpg" width="1200" height="247" alt="Three panels: the grayscale mammogram, the thresholded image with a white mass and thin bright strips, and the median-filtered version.">
+    <figcaption>Grayscale, threshold at 230 and 3 × 3 median filter.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <ul>
+    <li><b>Plate photo from the assignment:</b> 17 objects labelled, 6 kept, exactly the 6 characters of the plate, as in the report. The cleaned script gives the same result. A synthetic test plate included with the code gives 18 objects → 6 characters.</li>
+    <li><b>Mammogram:</b> 68 bright objects labelled (93 in the original notebook, see below), 1 kept: a region of 8,426 px inside a 115 × 121 px bounding box, with its centroid at (817, 544) px. The centroid inside the crop is within 1 px of the original notebook's result. The outline covers the brightest core of the mass, not the fainter halo around it.</li>
+  </ul>
+  <p>Cleaning up the code fixed the same median-window bug as in the coin exercise. The window was (k−1) × (k−1): 14 × 14 for the plate and 2 × 2 for the mammogram. The 14 × 14 window left grey pixels (visible as dashes in the original figure). The 2 × 2 one is why the mammogram now gives 68 objects instead of 93. Neither change altered which objects were kept. Also fixed: hard-coded <code>G:\</code> paths, and the crops losing their last row and column. Details in the <a href="../code/cv-segmentation/README.md">README</a>.</p>
+  <p>This was an exercise in segmentation, not a diagnostic tool: it was tried on a single image, with no ground truth to measure the outline against.</p>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Make the size rule relative (to the plate's height, or the aspect ratio of a character), so it does not depend on the resolution of the photo.</li>
+      <li>Straighten the plate first: its tilt can be measured from the second-order central moments of the plate region, the same moments the scripts already compute.</li>
+      <li>Read the characters, for example by comparing each crop with templates or with Hu-moment descriptors, which came later in the course.</li>
+      <li>For the mass: an Otsu threshold or region growing inside a region of interest instead of a fixed 230, and a comparison with expert outlines on an annotated dataset before saying anything about accuracy.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of the two notebooks. Run <code>python plate_characters.py plate_photo.jpg</code> (the plate photo from the assignment is included, plus a synthetic test plate), or <code>--help</code> for the options. The mammogram is not included.</p>
+  <ul class="files">
+    <li><a href="../code/cv-segmentation/plate_characters.py">plate_characters.py</a> · plate characters and centroids (from Deteccion_letras.ipynb and PLacas.ipynb)</li>
+    <li><a href="../code/cv-segmentation/tumor_segmentation.py">tumor_segmentation.py</a> · bright mass in a mammogram (from Segmentación Tumor.ipynb)</li>
+    <li><a href="../code/cv-segmentation/plate_photo.jpg">plate_photo.jpg</a> · plate photo used in the assignment (from a web image search)</li>
+    <li><a href="../code/cv-segmentation/sample_plate.jpg">sample_plate.jpg</a> · synthetic plate for a second test</li>
+    <li><a href="../code/cv-segmentation/README.md">README.md</a> · how to run, dependencies, fixes</li>
+  </ul>
+  <details class="code"><summary>plate_characters.py <span>· 199 lines</span></summary><pre><code>"""
+plate_characters.py - segment the characters of a licence plate and find the
+centroid of each one.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, March 2025 - Carlos Lerdo (team 7).
+Same pipeline as the coin exercise, plus a size filter to keep only the characters:
+  1. RGB -&gt; grayscale (own weighted-sum function)
+  2. Threshold T = 150, chosen by trial and error: dark pixels (characters,
+     plate frame, background) are 1, the light plate is 0
+  3. 15 x 15 median filter to remove noise and small artefacts
+  4. 8-connected labelling (skimage.measure.label, the equivalent of bwlabel)
+  5. Size filter on the bounding box: an object is a character if it is taller than
+     70 px and narrower than 700 px (drops specks, small text and the frame)
+  6. Centroid of each character from the moments m00, m10, m01, marked with a red
+     square, and the squares drawn back on the original photo
+
+Run:
+  python plate_characters.py sample_plate.jpg              # figures go to ./results
+  python plate_characters.py photo.jpg -T 150 -k 15 --min-alto 70 --max-ancho 700
+Input:   photo of a plate with dark characters on a light background (about 960 px
+         wide for the default size limits; scale them with the image).
+Output:  results/plate_*.png and a table with the size and centroid of each character.
+Needs:   numpy, matplotlib, scikit-image, Pillow.
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+from skimage.measure import label
+
+
+def cargar_imagen(ruta=None):
+    """Load an image as RGB uint8 (drops alpha). Without a path, opens a file dialog."""
+    if ruta is None:
+        import tkinter as ik
+        from tkinter import filedialog
+        ventana = ik.Tk()
+        ventana.withdraw()
+        ruta = filedialog.askopenfilename(filetypes=[("Imagen JPG o PNG", "*.jpg;*.png;*.jpeg")])
+        if not ruta:
+            sys.exit("No image selected.")
+    return np.array(Image.open(ruta).convert("RGB"))
+
+
+def img_a_gris(I):
+    """Grayscale (float, 0-255) with the luminance weights, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:
+        return img
+    fil, col = img.shape[:2]
+    img_gris = np.zeros([fil, col])
+    for i in range(fil):
+        for j in range(col):
+            img_gris[i, j] = 0.2989 * img[i, j, 0] + 0.5870 * img[i, j, 1] + 0.1140 * img[i, j, 2]
+    return img_gris
+
+
+def binarizar(img_gris, T):
+    """Dark pixels -&gt; 1, light pixels (gray &gt;= T) -&gt; 0."""
+    fil, col = img_gris.shape
+    bw_img = np.zeros(img_gris.shape)
+    for i in range(fil):
+        for j in range(col):
+            if img_gris[i, j] &gt;= T:
+                bw_img[i, j] = 0
+            else:
+                bw_img[i, j] = 1
+    return bw_img
+
+
+def filtro_mediana(bw_img, k):
+    """k x k median filter (k odd); the border of width k//2 stays 0."""
+    fil, col = bw_img.shape
+    lim = k // 2
+    bw_img2 = np.zeros(bw_img.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            bw_img2[i, j] = np.median(bw_img[i - lim:i + lim + 1, j - lim:j + lim + 1])
+    return bw_img2
+
+
+def momento(objeto, p, q):
+    """Raw moment m_pq = sum of x^p * y^q over the object (x = column, y = row)."""
+    fil_m, col_m = objeto.shape
+    xp, yp = np.meshgrid(np.arange(col_m), np.arange(fil_m))
+    return np.sum((xp ** p) * (yp ** q) * objeto)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Segment plate characters and find their centroids")
+    ap.add_argument("imagen", nargs="?", help="input image; omit to pick it in a dialog")
+    ap.add_argument("-T", type=float, default=150, help="threshold, 0-255 (default 150)")
+    ap.add_argument("-k", type=int, default=15, help="median filter size, odd (default 15)")
+    ap.add_argument("--min-alto", type=int, default=70, help="minimum character height, px")
+    ap.add_argument("--max-ancho", type=int, default=700, help="maximum character width, px")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    args = ap.parse_args()
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    from matplotlib.patches import Rectangle
+    os.makedirs(args.out, exist_ok=True)
+
+    imagen = cargar_imagen(args.imagen)
+    img_gris = img_a_gris(imagen)
+    fil, col = img_gris.shape
+
+    bw_img = binarizar(img_gris, args.T)
+    bw_img2 = filtro_mediana(bw_img, args.k)
+
+    label_img = label(bw_img2, connectivity=2)
+    N_objetos = label_img.max()
+    print("Objects found:", N_objetos)
+
+    # Size filter: keep the objects whose bounding box looks like a character
+    letras, no = [], []                     # (crop, (min_f, max_f, min_c, max_c))
+    for l in range(1, N_objetos + 1):
+        objeto = (label_img == l)
+        f, c = np.nonzero(objeto)
+        min_f, max_f, min_c, max_c = f.min(), f.max(), c.min(), c.max()
+        objeto_aislado = objeto[min_f:max_f + 1, min_c:max_c + 1]
+        fil_1, col_1 = objeto_aislado.shape
+        if fil_1 &gt; args.min_alto and col_1 &lt; args.max_ancho:
+            letras.append((objeto_aislado, (min_f, max_f, min_c, max_c)))
+        else:
+            no.append((objeto_aislado, (min_f, max_f, min_c, max_c)))
+    letras.sort(key=lambda o: o[1][2])      # left to right, in reading order
+    print(f"Characters kept: {len(letras)}, discarded: {len(no)}")
+    if not letras:
+        sys.exit("No characters passed the size filter.")
+
+    # Centroid of each character and a red square on it (half side = p * height)
+    p = 0.03
+    Letras_3D, centros = [], []
+    for letra, (min_f, max_f, min_c, max_c) in letras:
+        m_00 = momento(letra, 0, 0)
+        cx, cy = momento(letra, 1, 0) / m_00, momento(letra, 0, 1) / m_00
+        fil_rep = letra.shape[0]
+        x, y, r = int(round(cx)), int(round(cy)), int(round(p * fil_rep))
+        rgb = np.stack([letra * 255.0] * 3, axis=2)
+        rgb[max(y - r, 0):y + r, max(x - r, 0):x + r] = (255, 0, 0)
+        Letras_3D.append(rgb)
+        centros.append((min_c + cx, min_f + cy, r))
+
+    print(f"{'#':&gt;2} {'height':&gt;6} {'width':&gt;6} {'x (px)':&gt;8} {'y (px)':&gt;8}")
+    for n, ((letra, _), (x, y, _)) in enumerate(zip(letras, centros), 1):
+        print(f"{n:&gt;2} {letra.shape[0]:6d} {letra.shape[1]:6d} {x:8.1f} {y:8.1f}")
+
+    # ---------------- figures ----------------
+    fig, ax = plt.subplots(2, 2, figsize=(12, 12 * fil / col + 0.8))
+    for a, im, t in zip(ax.flat, [imagen, img_gris, bw_img, bw_img2],
+                        ["Input", "Grayscale", f"Threshold T = {args.T:g}",
+                         f"Median filter {args.k}x{args.k}"]):
+        a.imshow(im, cmap=None if im.ndim == 3 else "gray")
+        a.set_title(t)
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "plate_pipeline.png"), dpi=100)
+
+    # All labelled objects: kept ones in green, discarded ones dashed in orange
+    fig, ax = plt.subplots(figsize=(10, 10 * fil / col + 0.6))
+    ax.imshow(bw_img2, cmap="gray")
+    for _, (min_f, max_f, min_c, max_c) in no:
+        ax.add_patch(Rectangle((min_c, min_f), max_c - min_c, max_f - min_f, fill=False,
+                               ec="#ff9f1c", lw=1.5, ls="--"))
+    for _, (min_f, max_f, min_c, max_c) in letras:
+        ax.add_patch(Rectangle((min_c, min_f), max_c - min_c, max_f - min_f, fill=False,
+                               ec="#2ec4b6", lw=2.5))
+    ax.set_title(f"{N_objetos} objects labelled; {len(letras)} pass the size filter (green)")
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "plate_size_filter.png"), dpi=100)
+
+    n = len(Letras_3D)
+    fig, ax = plt.subplots(1, n, figsize=(2.2 * n, 3.6), squeeze=False)
+    for i, a in enumerate(ax[0]):
+        a.imshow(Letras_3D[i].astype(np.uint8))
+        a.set_title(f"Character {i + 1}")
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "plate_characters.png"), dpi=100)
+
+    fig, ax = plt.subplots(figsize=(10, 10 * fil / col + 0.6))
+    ax.imshow(imagen)
+    for (letra, (min_f, max_f, min_c, max_c)), (x, y, r) in zip(letras, centros):
+        ax.add_patch(Rectangle((min_c, min_f), max_c - min_c, max_f - min_f, fill=False,
+                               ec="#2ec4b6", lw=2))
+        ax.add_patch(Rectangle((x - r, y - r), 2 * r, 2 * r, color="red"))
+    ax.set_title(f"{len(letras)} characters and their centroids")
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "plate_result.png"), dpi=100)
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>tumor_segmentation.py <span>· 176 lines</span></summary><pre><code>"""
+tumor_segmentation.py - segment a bright mass in a mammogram and find its centroid.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, February 2025 - Carlos Lerdo (team 7).
+Same pipeline as plate_characters.py, tuned for a bright object on a darker image:
+  1. RGB -&gt; grayscale (own weighted-sum function)
+  2. Threshold T = 230: the brightest pixels (dense tissue / the mass) are 1
+  3. 3 x 3 median filter
+  4. 8-connected labelling (skimage.measure.label, the equivalent of bwlabel)
+  5. Size filter: keep objects whose bounding box is 70-700 px wide
+     (drops small bright specks and very wide regions)
+  6. Centroid from the moments m00, m10, m01; outline and centroid drawn on the image
+
+This is a classroom segmentation exercise, not a diagnostic tool.
+
+Run:
+  python tumor_segmentation.py mammogram.jpg           # figures go to ./results
+  python tumor_segmentation.py mammogram.jpg -T 230 -k 3 --min-ancho 70 --max-ancho 700
+Input:   grayscale or colour mammogram image (the assignment used a 1296 x 728 web image).
+Output:  results/tumor_*.png and the area, bounding box and centroid of each region kept.
+Needs:   numpy, matplotlib, scikit-image, Pillow.
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+from skimage.measure import label
+
+
+def cargar_imagen(ruta=None):
+    """Load an image as RGB uint8 (drops alpha). Without a path, opens a file dialog."""
+    if ruta is None:
+        import tkinter as ik
+        from tkinter import filedialog
+        ventana = ik.Tk()
+        ventana.withdraw()
+        ruta = filedialog.askopenfilename(filetypes=[("Imagen JPG o PNG", "*.jpg;*.png;*.jpeg")])
+        if not ruta:
+            sys.exit("No image selected.")
+    return np.array(Image.open(ruta).convert("RGB"))
+
+
+def img_a_gris(I):
+    """Grayscale (float, 0-255) with the luminance weights, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:
+        return img
+    fil, col = img.shape[:2]
+    img_gris = np.zeros([fil, col])
+    for i in range(fil):
+        for j in range(col):
+            img_gris[i, j] = 0.2989 * img[i, j, 0] + 0.5870 * img[i, j, 1] + 0.1140 * img[i, j, 2]
+    return img_gris
+
+
+def binarizar_claros(img_gris, T):
+    """Bright pixels (gray &gt;= T) -&gt; 1, the rest -&gt; 0."""
+    fil, col = img_gris.shape
+    bw_img = np.zeros(img_gris.shape)
+    for i in range(fil):
+        for j in range(col):
+            if img_gris[i, j] &gt;= T:
+                bw_img[i, j] = 1
+            else:
+                bw_img[i, j] = 0
+    return bw_img
+
+
+def filtro_mediana(bw_img, k):
+    """k x k median filter (k odd); the border of width k//2 stays 0."""
+    fil, col = bw_img.shape
+    lim = k // 2
+    bw_img2 = np.zeros(bw_img.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            bw_img2[i, j] = np.median(bw_img[i - lim:i + lim + 1, j - lim:j + lim + 1])
+    return bw_img2
+
+
+def momento(objeto, p, q):
+    """Raw moment m_pq = sum of x^p * y^q over the object (x = column, y = row)."""
+    fil_m, col_m = objeto.shape
+    xp, yp = np.meshgrid(np.arange(col_m), np.arange(fil_m))
+    return np.sum((xp ** p) * (yp ** q) * objeto)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Segment a bright mass in a mammogram")
+    ap.add_argument("imagen", nargs="?", help="input image; omit to pick it in a dialog")
+    ap.add_argument("-T", type=float, default=230, help="threshold, 0-255 (default 230)")
+    ap.add_argument("-k", type=int, default=3, help="median filter size, odd (default 3)")
+    ap.add_argument("--min-ancho", type=int, default=70, help="minimum region width, px")
+    ap.add_argument("--max-ancho", type=int, default=700, help="maximum region width, px")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    args = ap.parse_args()
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    os.makedirs(args.out, exist_ok=True)
+
+    imagen = cargar_imagen(args.imagen)
+    img_gris = img_a_gris(imagen)
+    fil, col = img_gris.shape
+
+    bw_img = binarizar_claros(img_gris, args.T)
+    bw_img2 = filtro_mediana(bw_img, args.k)
+
+    label_img = label(bw_img2, connectivity=2)
+    Objetos = label_img.max()
+    print("Objects found:", Objetos)
+
+    # Size filter on the width of the bounding box
+    estructuras, artefactos = [], []        # (label, crop, (min_f, max_f, min_c, max_c))
+    for l in range(1, Objetos + 1):
+        objeto = (label_img == l)
+        f, c = np.nonzero(objeto)
+        min_f, max_f, min_c, max_c = f.min(), f.max(), c.min(), c.max()
+        objeto_aislado = objeto[min_f:max_f + 1, min_c:max_c + 1]
+        col_1 = objeto_aislado.shape[1]
+        if args.min_ancho &lt; col_1 &lt; args.max_ancho:
+            estructuras.append((l, objeto_aislado, (min_f, max_f, min_c, max_c)))
+        else:
+            artefactos.append((l, objeto_aislado, (min_f, max_f, min_c, max_c)))
+    print(f"Regions kept: {len(estructuras)}, discarded: {len(artefactos)}")
+    if not estructuras:
+        sys.exit("No region passed the size filter.")
+
+    # Centroid of each region kept and a red square on it (half side = p * height)
+    p = 0.02
+    Tumores_3D, centros = [], []
+    for _, est, (min_f, max_f, min_c, max_c) in estructuras:
+        m_00 = momento(est, 0, 0)
+        cx, cy = momento(est, 1, 0) / m_00, momento(est, 0, 1) / m_00
+        x, y, r = int(round(cx)), int(round(cy)), max(int(round(p * est.shape[0])), 1)
+        rgb = np.stack([est * 255.0] * 3, axis=2)
+        rgb[max(y - r, 0):y + r, max(x - r, 0):x + r] = (255, 0, 0)
+        Tumores_3D.append(rgb)
+        centros.append((min_c + cx, min_f + cy, m_00))
+        print(f"region: {est.shape[1]} x {est.shape[0]} px bounding box, area {m_00:.0f} px, "
+              f"centroid x = {min_c + cx:.1f}, y = {min_f + cy:.1f} "
+              f"(inside the crop: {cx:.1f}, {cy:.1f})")
+
+    # ---------------- figures ----------------
+    fig, ax = plt.subplots(1, 3, figsize=(16, 16 / 3 * fil / col + 0.7))
+    for a, im, t in zip(ax, [img_gris, bw_img, bw_img2],
+                        ["Grayscale", f"Threshold T = {args.T:g}", f"Median filter {args.k}x{args.k}"]):
+        a.imshow(im, cmap="gray")
+        a.set_title(t)
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "tumor_pipeline.png"), dpi=100)
+
+    n = len(Tumores_3D)
+    fig, ax = plt.subplots(1, n, figsize=(4 * n, 4.2), squeeze=False)
+    for i, a in enumerate(ax[0]):
+        a.imshow(Tumores_3D[i].astype(np.uint8))
+        a.set_title(f"Region {i + 1}")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "tumor_region.png"), dpi=100)
+
+    fig, ax = plt.subplots(figsize=(10, 10 * fil / col + 0.6))
+    ax.imshow(img_gris, cmap="gray")
+    for (l, _, _), (x, y, _) in zip(estructuras, centros):
+        ax.contour(label_img == l, levels=[0.5], colors="#00e5ff", linewidths=1.5)
+        ax.plot(x, y, "s", color="red", markersize=6)
+    ax.set_title(f"{Objetos} bright objects; {len(estructuras)} kept by the size filter")
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "tumor_result.png"), dpi=100)
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

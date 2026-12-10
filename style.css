@@ -128,6 +128,9 @@ img { max-width: 100%; height: auto; display: block; }
 .index a strong { display: block; font-weight: 600; }
 .index a span { display: block; font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .index a:hover { background: var(--card-head); }
+/* Encabezado de grupo dentro del índice: <li class="group">Hardware</li> */
+.index .group { padding: 0.55rem 0.75rem 0.15rem; font-family: var(--mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.index .group:not(:first-child) { margin-top: 0.35rem; border-top: 1px solid var(--line); padding-top: 0.6rem; }
 .index a.active { background: var(--accent-soft); border-color: var(--active); }
 
 .project { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0 0 1.5rem; scroll-margin-top: 1rem; }
@@ -200,6 +203,22 @@ img { max-width: 100%; height: auto; display: block; }
 /* Nota de "lo que cambiaría" */
 .note { margin: 1.5rem 0; padding: 0.9rem 1.1rem; background: var(--card); border-left: 4px solid var(--active); border-radius: 0 6px 6px 0; }
 .note p:last-child { margin-bottom: 0; }
+
+/* ---------- Código (páginas de proyecto) ----------
+   Bloque:   <pre><code>...</code></pre>
+   Archivo completo plegable:
+   <details class="code"><summary>archivo.py <span>· 120 líneas</span></summary><pre><code>...</code></pre></details> */
+.page pre { margin: 1rem 0; padding: 0.9rem 1rem; background: #2d2a3e; color: #f6f0e4; border-radius: 6px; overflow-x: auto; font-family: var(--mono); font-size: 0.78rem; line-height: 1.55; tab-size: 4; }
+.page pre code { font-size: inherit; background: none; border: 0; padding: 0; color: inherit; }
+.page code { font-family: var(--mono); font-size: 0.86em; }
+.page :not(pre) > code { padding: 0.05rem 0.3rem; background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
+.page details.code { margin: 0.8rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.page details.code summary { cursor: pointer; padding: 0.55rem 0.9rem; font-family: var(--mono); font-size: 0.85rem; font-weight: 600; }
+.page details.code summary span { color: var(--muted); font-weight: 400; }
+.page details.code[open] summary { border-bottom: 1px solid var(--line); }
+.page details.code pre { margin: 0; border-radius: 0 0 6px 6px; max-height: 32rem; }
+.page .files { list-style: none; padding: 0; font-family: var(--mono); font-size: 0.85rem; }
+.page .files li { margin: 0.25rem 0; }
 
 /* ---------- Contacto y pie ---------- */
 .contact { list-style: none; padding: 0; font-family: var(--mono); font-size: 0.9rem; }

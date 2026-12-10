@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pan-tilt object tracker · Carlos Lerdo</title>
+<meta name="description" content="A webcam finds a bright ball with thresholding, morphology and image moments, and sends its centroid over serial to an ESP32 that drives a pan-tilt mount.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Pan-tilt object tracker</h1>
+  <p class="tagline">A webcam finds a bright ball with thresholding, morphology and image moments, and sends its centroid to an ESP32 that moves the camera.</p>
+  <p class="meta"><span class="badge">Coursework</span> May 2025 · Computer Vision, UPIITA-IPN · Stack: Python, OpenCV, NumPy, scikit-image, pyserial, ESP32, servos</p>
+
+  <figure>
+    <img src="../img/cvs-object-tracking-pipeline.jpg" width="1208" height="908" alt="Four panels: the blurred grayscale frame of a white ball, the thresholded mask, the mask after the morphological opening, and the frame with the centroid in red and the outline in green.">
+    <figcaption>The four steps on a test photo of the ball: blur, threshold, opening, centroid and outline.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>11</b><span>script versions, Mar → Jul 2025</span></li>
+    <li><b>27 × 27</b><span>disk for the morphological opening</span></li>
+    <li><b>(x, y)</b><span>sent to the ESP32 at 9600 baud</span></li>
+    <li><b>60 / 60</b><span>synthetic frames tracked exactly</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The goal was to keep a camera pointed at a moving object. A USB webcam sits on a two-servo pan-tilt mount; on the PC, each frame is segmented to find one bright object (a white ball in the tests), its centroid is computed from the image moments, and the pixel coordinates go over a serial port to an ESP32 that drives the servos. Everything on the vision side is written with basic operations (threshold, erosion and dilation, labelling, moment sums) rather than a ready-made tracker.</p>
+
+  <h2>My part</h2>
+  <p>Team project. Together with my teammates I worked on the vision scripts and the pan-tilt servo assembly. The code on this page is every version in my course folder, from the first threshold-and-moments test in March to the version that talks to the ESP32 in May, plus two small tools to find the camera index and to move the servos with the keyboard. The folder also has the STL files of the servo brackets and the camera plate; the ESP32 sketch is not in it.</p>
+
+  <h2>How it works</h2>
+  <h3>Segmentation</h3>
+  <p>The frame is converted to grayscale and blurred with a 19 × 19 Gaussian (σ = 31), so that the texture of the ball and the sensor noise do not break the mask. A fixed threshold (T = 160) keeps the bright pixels. An opening with a 27 × 27 disk (three erosions, then three dilations) removes reflections and small bright spots and rounds the outline. The remaining blobs are labelled with 8-connectivity to count them.</p>
+
+  <h3>Centroid from image moments</h3>
+  <p>The centroid is the ratio of the first-order to the zeroth-order raw moment of the mask, written as sums over a pixel-coordinate grid:</p>
+<pre><code>[xp, yp] = np.meshgrid(np.arange(1, col + 1), np.arange(1, fil + 1))
+I = bin_image_2 / 255                      # mask as 0/1
+m_00 = np.sum(I)                           # area
+m_10 = np.sum(xp * I)
+m_01 = np.sum(yp * I)
+centro = (int(m_10 / m_00), int(m_01 / m_00)) if m_00 != 0 else None</code></pre>
+  <p>The outline is the magnitude of the Sobel gradient of the mask (5 × 5 kernels), drawn in green over the frame; the centroid is a red square.</p>
+
+  <h3>Talking to the ESP32</h3>
+  <p>When exactly one object is found, the script writes <code>(x,y)\n</code> to the serial port. With two or more objects it sends nothing, so the camera does not jump between targets. Without <code>--port</code> it runs as a dry run and only prints the messages.</p>
+<pre><code>if N_objetos &gt; 1:
+    print("More than one object detected: nothing sent")
+elif centro is not None:
+    centroX, centroY = centro
+    enviar_coordenada(esp32, centroX, centroY, a.format)   # "(x,y)\n"</code></pre>
+
+  <h3>How the pipeline changed</h3>
+  <p>The first versions (March) used a high threshold (220), a median filter and the Laplacian for the outline. The edge was noisy and the mask only covered the brightest part of the ball. In May the Gaussian blur, the lower threshold and the opening with a circular mask were added, and the outline moved to the Sobel gradient.</p>
+  <figure>
+    <img src="../img/cvs-object-tracking-versions.jpg" width="1208" height="450" alt="Left: the March version, with a blue, ragged outline covering the upper part of the ball. Right: the May version, with a smooth green outline around the whole bright area.">
+    <figcaption>Same photo, March version (solo.py) and May version (P_fv1.py), regenerated from the scripts.</figcaption>
+  </figure>
+
+  <h3>The mount</h3>
+  <figure>
+    <img src="../img/cvs-object-tracking-mount.png" width="1200" height="436" alt="Renders of two C-shaped servo brackets and a flat camera plate with a round hinge.">
+    <figcaption>Servo brackets and camera plate, rendered from the STL files in the project folder.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>There was no camera, ESP32 or servo available when this page was prepared, so the hardware loop was not run. What was checked:</p>
+  <ul>
+    <li><b>The course scripts</b> were run with the camera, the serial port and the windows replaced by stubs that feed frames from a file. Most versions run. <code>Proyecto_v2.py</code> crashes on the first frame (<code>(xp*p_0)(yp**q_0)</code>, a missing <code>**</code>). <code>Pf1.py</code> and <code>V0serial.py</code> run, but they encode the message with <code>'uft-8'</code>: every write fails, the error is caught, and nothing reaches the board. <code>P_fv1.py</code> sends correctly, so the cleaned version starts from it.</li>
+    <li><b>Synthetic test:</b> a photo of the ball shifted along a known elliptical path (60 frames, always fully inside the image). The centroid moved exactly by the applied shift on all 60 frames. This checks the pipeline, not real-world accuracy: lighting and motion blur do not change in this test.</li>
+    <li><b>Edge cases:</b> a frame with two balls sends nothing, an empty frame reports no object, and with a stub serial port the bytes written are <code>b'(457,250)\n'</code> at 9600 baud.</li>
+  </ul>
+  <figure>
+    <img src="../img/cvs-object-tracking-trail.jpg" width="800" height="600" alt="Frame of the ball with an orange ellipse of dots showing the centroid found in each of the 60 frames.">
+    <figcaption>Centroid found in each frame of the synthetic sequence (orange), current one in red.</figcaption>
+  </figure>
+  <p>The cleaned script also takes the port, the camera, the threshold and the message format as arguments, builds the moment grids from the real frame size instead of assuming 640 × 480, and can read a video or images instead of a camera (<a href="../code/cvs-object-tracking/README.md">full list of fixes</a>).</p>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Send the offset from the image centre instead of absolute pixels, and close the loop with a proportional controller and a small dead band, so the servos centre the object instead of following raw coordinates.</li>
+      <li>When there are several blobs, follow the largest one (or the one closest to the last position) instead of sending nothing.</li>
+      <li>Replace the fixed threshold with Otsu's method or colour segmentation in HSV, so the tracker works under different lighting.</li>
+      <li>Keep the ESP32 sketch in the same folder as the Python side: it is the missing half of this project.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of my course scripts. Run <code>python track_object.py --help</code> for the options; without <code>--port</code> nothing is sent to the serial port.</p>
+  <ul class="files">
+    <li><a href="../code/cvs-object-tracking/track_object.py">track_object.py</a> · segmentation, centroid, serial output (from P_fv1.py)</li>
+    <li><a href="../code/cvs-object-tracking/find_cameras.py">find_cameras.py</a> · list the camera indices OpenCV can open</li>
+    <li><a href="../code/cvs-object-tracking/servo_keyboard.py">servo_keyboard.py</a> · move the servos with the arrow keys</li>
+    <li><a href="../code/cvs-object-tracking/README.md">README.md</a> · how to run, hardware, fixes</li>
+  </ul>
+  <details class="code"><summary>track_object.py <span>· 214 lines</span></summary><pre><code>"""
+track_object.py - follow a bright object with a webcam and send its centroid to an ESP32 (pan-tilt).
+
+What it does
+    For every frame:
+      1. grayscale + Gaussian blur (19x19, sigma 31),
+      2. fixed threshold T (bright object = white),
+      3. opening with a 27x27 circular mask (3 erosions, then 3 dilations)
+         to remove small bright spots and smooth the outline,
+      4. connected-component labelling (8-connectivity) to count the objects,
+      5. centroid from the raw image moments: X = m10/m00, Y = m01/m00,
+      6. Sobel gradient magnitude of the mask = outline of the object.
+    If exactly one object is found, its centroid is drawn (red square) with the
+    outline (green) and sent over the serial port as "(x,y)\n" (pixels).
+    With more than one object nothing is sent, so the camera does not jump
+    between targets.
+
+How to run
+    python track_object.py --camera 0                     # webcam, no serial port (dry run)
+    python track_object.py --camera 2 --port COM3         # original setup: USB camera 2, ESP32 on COM3
+    python track_object.py --source ball.avi --no-gui --log centroids.csv
+    python track_object.py --source photo.jpg --save out/
+    Press 's' in a window to stop.
+
+Inputs
+    --camera N or --source PATH (video file, image, folder or glob of images)
+    --port, --baud 9600, --format paren|plain ("(x,y)" for the ESP32 sketch, "x,y" as in Pf1.py)
+    --T 160 threshold (Pf1.py used 180; lower it for dim scenes)
+
+Notes
+    Based on P_fv1.py (May 2025), the last version that sent the centroid correctly.
+    The ESP32 sketch that moves the servos was not in the project folder; the
+    protocol here is the one P_fv1.py and the servo test script (servo_keyboard.py) use.
+"""
+import argparse
+import csv
+import glob
+import os
+import sys
+import time
+
+import cv2
+import numpy as np
+from skimage.measure import label
+
+
+class Fuente:
+    """Camera index, video file, single image or folder/glob of images, read like cv2.VideoCapture."""
+
+    def __init__(self, camera=None, source=None):
+        self.imagenes = None
+        if source is not None:
+            if os.path.isdir(source):
+                source = os.path.join(source, '*')
+            rutas = sorted(r for r in glob.glob(source) if r.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp')))
+            if rutas:
+                self.imagenes, self.i = rutas, 0
+                return
+            self.cap = cv2.VideoCapture(source)
+        else:
+            self.cap = cv2.VideoCapture(camera, cv2.CAP_DSHOW) if os.name == 'nt' else cv2.VideoCapture(camera)
+
+    def isOpened(self):
+        return self.imagenes is not None or self.cap.isOpened()
+
+    def read(self):
+        if self.imagenes is not None:
+            if self.i &gt;= len(self.imagenes):
+                return False, None
+            img = cv2.imread(self.imagenes[self.i])
+            self.i += 1
+            return img is not None, img
+        return self.cap.read()
+
+    def release(self):
+        if self.imagenes is None:
+            self.cap.release()
+
+
+def abrir_serial(puerto, baudrate):
+    """Open the ESP32 port, or return None for a dry run (messages are only printed)."""
+    if not puerto:
+        print('No --port given: dry run, coordinates are only printed.')
+        return None
+    import serial
+    try:
+        esp32 = serial.Serial(puerto, baudrate, timeout=1)
+        time.sleep(2)  # wait for the ESP32 to reboot after the port opens
+        print("Connected to the ESP32.")
+        return esp32
+    except serial.SerialException as e:
+        print(f"Could not open the serial port: {e}")
+        sys.exit(1)
+
+
+def enviar_coordenada(esp32, x, y, formato='paren'):
+    coordenada = f"({x},{y})\n" if formato == 'paren' else f"{x},{y}\n"
+    if esp32:
+        esp32.write(coordenada.encode('utf-8'))
+    print(f"Sent: {coordenada.strip()}")
+
+
+def mascara_circular(size=27):
+    radius = size // 2
+    y, x = np.ogrid[:size, :size]
+    distancia = (x - radius)**2 + (y - radius)**2
+    return (distancia &lt;= radius**2).astype(np.uint8)
+
+
+def procesar(imagen, T, mascara, sigma=31):
+    """One frame -&gt; (mask after opening, number of objects, centroid or None, Sobel outline)."""
+    BW_image = cv2.cvtColor(imagen, cv2.COLOR_BGR2GRAY)
+    img_GaussBlur = cv2.GaussianBlur(BW_image, (19, 19), sigma)
+    _, bin_image = cv2.threshold(img_GaussBlur, T, 255, cv2.THRESH_BINARY)
+    imagen_ero = cv2.erode(bin_image, mascara, iterations=3)
+    bin_image_2 = cv2.dilate(imagen_ero, mascara, iterations=3)
+
+    N_objetos = label(bin_image_2, connectivity=2).max()
+
+    # Raw moments of the mask (0/1): m_pq = sum x^p y^q I(x,y), pixel coordinates start at 1
+    fil, col = bin_image_2.shape
+    [xp, yp] = np.meshgrid(np.arange(1, col + 1), np.arange(1, fil + 1))
+    I = bin_image_2 / 255
+    m_00 = np.sum(I)
+    m_10 = np.sum(xp * I)
+    m_01 = np.sum(yp * I)
+    centro = (int(m_10 / m_00), int(m_01 / m_00)) if m_00 != 0 else None
+
+    sobel_x = cv2.Sobel(bin_image_2, cv2.CV_64F, 1, 0, ksize=5)
+    sobel_y = cv2.Sobel(bin_image_2, cv2.CV_64F, 0, 1, ksize=5)
+    norma = cv2.convertScaleAbs(cv2.magnitude(sobel_x, sobel_y))
+    return bin_image, bin_image_2, N_objetos, centro, norma
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--camera', type=int, default=0, help='camera index (original setup used 2)')
+    ap.add_argument('--source', help='video file, image, folder or glob instead of a camera')
+    ap.add_argument('--port', help='serial port of the ESP32, e.g. COM3 or /dev/ttyUSB0')
+    ap.add_argument('--baud', type=int, default=9600)
+    ap.add_argument('--format', choices=['paren', 'plain'], default='paren')
+    ap.add_argument('--T', type=int, default=160, help='threshold (default 160)')
+    ap.add_argument('--no-gui', action='store_true')
+    ap.add_argument('--save', help='folder for the annotated frames')
+    ap.add_argument('--log', help='CSV file with frame, objects, x, y')
+    ap.add_argument('--max-frames', type=int, default=0)
+    a = ap.parse_args()
+
+    esp32 = abrir_serial(a.port, a.baud)
+    mascara = mascara_circular(27)
+    p = 0.01  # half size of the centroid marker, as a fraction of the frame height
+
+    captura = Fuente(a.camera, a.source)
+    if not captura.isOpened():
+        print("Camera error.")
+        sys.exit(1)
+    if a.save:
+        os.makedirs(a.save, exist_ok=True)
+    registro = []
+
+    n = 0
+    while True:
+        ret, imagen = captura.read()
+        if not ret:
+            print("No more frames.")
+            break
+        fil, col = imagen.shape[:2]
+        bin_image, bin_image_2, N_objetos, centro, norma = procesar(imagen, a.T, mascara)
+        print("Number of objects:", N_objetos)
+
+        imagen_centro = imagen.copy()   # OpenCV images are BGR
+        if N_objetos &gt; 1:
+            print("More than one object detected: nothing sent")
+        elif centro is not None:
+            centroX, centroY = centro
+            print("X:", centroX, " Y:", centroY)
+            y1, y2 = max(int(centroY - p * fil), 0), int(centroY + p * fil)
+            x1, x2 = max(int(centroX - p * fil), 0), int(centroX + p * fil)
+            imagen_centro[y1:y2, x1:x2] = [0, 0, 255]            # red marker
+            enviar_coordenada(esp32, centroX, centroY, a.format)
+        else:
+            print("No object detected")
+
+        ys, xs = np.where(norma != 0)
+        validez = (ys &gt;= 1) &amp; (ys &lt; fil - 1) &amp; (xs &gt;= 1) &amp; (xs &lt; col - 1)
+        imagen_centro[ys[validez], xs[validez]] = [12, 190, 34]   # green outline
+
+        registro.append([n, N_objetos] + (list(centro) if (centro and N_objetos == 1) else ['', '']))
+        if a.save:
+            cv2.imwrite(os.path.join(a.save, f'frame_{n:04d}.png'), imagen_centro)
+        if not a.no_gui:
+            cv2.imshow("Binary image", bin_image)
+            cv2.imshow("Binary image after opening", bin_image_2)
+            cv2.imshow("Edges", norma)
+            cv2.imshow("Centroid", imagen_centro)
+            if cv2.waitKey(1) &amp; 0xFF == ord('s'):
+                break
+        n += 1
+        if a.max_frames and n &gt;= a.max_frames:
+            break
+
+    if a.log:
+        with open(a.log, 'w', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['frame', 'objects', 'x', 'y'])
+            w.writerows(registro)
+    captura.release()
+    if esp32:
+        esp32.close()
+    cv2.destroyAllWindows()
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+  <details class="code"><summary>find_cameras.py <span>· 28 lines</span></summary><pre><code>"""
+find_cameras.py - list the camera indices OpenCV can open (to pick --camera for track_object.py).
+
+How to run
+    python find_cameras.py            # tries indices 0..9
+    python find_cameras.py --max 4
+
+Origin: camaras.py (March 2025), unchanged apart from the argument.
+"""
+import argparse
+
+import cv2
+
+
+def encontrar_camaras(maximo=10):
+    disponibles = []
+    for index in range(maximo):          # try up to `maximo` devices
+        captura = cv2.VideoCapture(index)
+        if captura.isOpened():
+            disponibles.append(index)
+            captura.release()
+    return disponibles
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description='List the camera indices OpenCV can open.')
+    ap.add_argument('--max', type=int, default=10)
+    print("Available cameras:", encontrar_camaras(ap.parse_args().max))</code></pre></details>
+  <details class="code"><summary>servo_keyboard.py <span>· 71 lines</span></summary><pre><code>"""
+servo_keyboard.py - move the pan-tilt servos by hand with the arrow keys (test / calibration tool).
+
+What it does
+    Sends "(x,y)\n" servo angles (0-180, start at 90,90) to the ESP32 every time
+    an arrow key is held: up/down change y, left/right change x (mirrored, as
+    the camera faces the user). ESC quits. Same message format as track_object.py.
+
+How to run
+    python servo_keyboard.py --port COM4            # needs: pip install keyboard pyserial
+    python servo_keyboard.py --port COM4 --step 2 --delay 0.03
+
+Origin: key.py (May 2025); the COM port, step and delay are now arguments.
+"""
+import argparse
+import sys
+import time
+
+import keyboard   # to read the arrow keys
+import serial
+
+min_servo = 0
+max_servo = 180
+
+
+def enviar_coordenada(esp32, x, y):
+    coordenada = f"({x},{y})\n"
+    esp32.write(coordenada.encode())
+    print(f"Sent: {coordenada.strip()}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Arrow-key control of the pan-tilt servos.')
+    ap.add_argument('--port', required=True, help='serial port of the ESP32, e.g. COM4')
+    ap.add_argument('--baud', type=int, default=9600)
+    ap.add_argument('--step', type=int, default=1, help='degrees per key repeat')
+    ap.add_argument('--delay', type=float, default=0.05, help='seconds between repeats')
+    a = ap.parse_args()
+
+    x, y = 90, 90
+    esp32 = None
+    try:
+        esp32 = serial.Serial(a.port, a.baud, timeout=1)
+        time.sleep(2)
+        print("Servo control with the arrow keys. Press ESC to quit.")
+        enviar_coordenada(esp32, x, y)  # start position
+
+        while True:
+            if keyboard.is_pressed("esc"):
+                print("Exiting...")
+                break
+            if keyboard.is_pressed("down"):
+                y = min(y + a.step, max_servo); enviar_coordenada(esp32, x, y); time.sleep(a.delay)
+            if keyboard.is_pressed("up"):
+                y = max(y - a.step, min_servo); enviar_coordenada(esp32, x, y); time.sleep(a.delay)
+            if keyboard.is_pressed("right"):
+                x = max(x - a.step, min_servo); enviar_coordenada(esp32, x, y); time.sleep(a.delay)
+            if keyboard.is_pressed("left"):
+                x = min(x + a.step, max_servo); enviar_coordenada(esp32, x, y); time.sleep(a.delay)
+
+    except serial.SerialException as e:
+        print(f"Could not open the serial port: {e}")
+        sys.exit(1)
+    finally:
+        if esp32 is not None and esp32.is_open:
+            esp32.close()
+            print("Serial port closed.")
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

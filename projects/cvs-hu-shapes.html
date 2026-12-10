@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shape recognition with Hu moments · Carlos Lerdo</title>
+<meta name="description" content="Seven Hu moment invariants computed by hand recognise five paper shapes on a conveyor belt and in still photos; deformed pieces are flagged to an Arduino.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Shape recognition with Hu moments</h1>
+  <p class="tagline">Seven moment invariants, computed by hand, recognise five paper shapes on a conveyor belt and in still photos; pieces that match nothing are flagged to an Arduino.</p>
+  <p class="meta"><span class="badge">Coursework</span> Jun 2025 · Computer Vision, UPIITA-IPN · Stack: Python, OpenCV, NumPy, scikit-image, pyserial, Arduino</p>
+
+  <figure>
+    <img src="../img/cvs-hu-shapes-photo.jpg" width="1000" height="750" alt="Photo of five white paper shapes on dark fabric, each in a yellow box labelled Rayo, Triangulo, Cruz, Estrella and Cuadrado.">
+    <figcaption>One of the exam photos, classified by classify_photo.py (labels in Spanish: bolt, triangle, cross, star, square).</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>7</b><span>Hu invariants, written out by hand</span></li>
+    <li><b>5 · 24</b><span>shape classes · template images</span></li>
+    <li><b>30 / 34</b><span>exam shapes right after the fixes</span></li>
+    <li><b>1 / 0</b><span>to the Arduino: keep / remove</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>Five shapes cut from paper (triangle, cross, square, star and lightning bolt) have to be recognised whatever their position, size and rotation. The tool for this part of the course was the set of seven Hu invariants: combinations of normalised central moments that do not change when the shape is moved, scaled or rotated. The same features are used twice:</p>
+  <ul>
+    <li><b>Conveyor sorter:</b> a camera above a conveyor belt looks at the piece passing under it. If it is close to one of the known shapes it is accepted; if it is far from all of them it is reported as deformed and the PC sends <code>0</code> to an Arduino so the piece can be removed.</li>
+    <li><b>Exam:</b> find and name every shape in a still photo of five pieces.</li>
+  </ul>
+
+  <h2>My part</h2>
+  <p>Team coursework. I worked on the vision code: the moment and Hu computations, the template database, the live classifier that talks to the Arduino and the exam script. For this page I collected the formulas in one module, fixed the bugs listed below, and measured the accuracy on the exam photos.</p>
+
+  <h2>How it works</h2>
+  <h3>Segmentation</h3>
+  <p>The shapes are white on a dark background, so a fixed threshold (180 for the photos, 200 on the belt) separates them, and two erosions with a 3 × 3 mask remove specks and thin bridges. Connected-component labelling (4-connectivity) separates the pieces: on the belt only the largest one is kept, in the photos every piece is cropped and classified.</p>
+
+  <h3>From pixels to seven invariants</h3>
+  <p>Raw moments <i>m<sub>pq</sub></i> are sums of <i>x<sup>p</sup>y<sup>q</sup></i> over the object; subtracting the centroid gives the central moments <i>μ<sub>pq</sub></i> (translation invariant); dividing by <i>m<sub>00</sub></i><sup>1+(p+q)/2</sup> gives <i>η<sub>pq</sub></i> (scale invariant); Hu's seven combinations of the <i>η</i> are also rotation invariant. Their magnitudes span many orders, so each one is replaced by |log|H<sub>i</sub>||. An excerpt of <code>hu_features.py</code>:</p>
+<pre><code>u_12 = m_12 - 2 * Y_barra * m_11 - X_barra * m_02 + 2 * (Y_barra**2) * m_10
+...
+eta30 = u_30 / m_00**2.5
+...
+Hu[3] = (eta30 + eta12)**2 + (eta21 + eta03)**2
+Hu[6] = ((3 * eta21 - eta03) * (eta30 + eta12) *
+         ((eta30 + eta12)**2 - 3 * (eta21 + eta03)**2) -
+         (eta30 - 3 * eta12) * (eta21 + eta03) *
+         (3 * (eta30 + eta12)**2 - (eta21 + eta03)**2))
+for j in range(7):
+    if Hu[j] != 0:
+        Hu[j] = abs(math.log(abs(Hu[j])))</code></pre>
+
+  <h3>Reference database</h3>
+  <p>The templates are silhouettes of the real pieces captured with the conveyor camera, four or five per class in different positions. <code>build_reference.py</code> computes the Hu vector of each one and writes a CSV; the classifiers use the mean vector of each class. A piece is assigned to the class with the smallest Euclidean distance.</p>
+  <figure>
+    <img src="../img/cvs-hu-shapes-templates.png" width="924" height="774" alt="Grid of white silhouettes on black: five triangles, four crosses, five squares, five stars and five lightning bolts, each in a different orientation.">
+    <figcaption>The 24 templates. A fifth cross was left out: the capture script had overwritten it with a blob.</figcaption>
+  </figure>
+
+  <h3>Conveyor sorter</h3>
+  <p>For each frame the largest object is isolated and, if its centroid is inside the belt area of the image, classified. If every class is farther than the rejection distance <i>u</i> the piece is deformed. One value per frame goes to the Arduino over serial (115200 baud):</p>
+<pre><code>distancias = np.linalg.norm(momentos_referencia - Hu, axis=1)
+if np.all(distancias &gt; a.u):
+    nombre_clase = "Deforme"      # far from every known shape
+    k = 0                         # Arduino: remove the piece
+else:
+    nombre_clase = etiquetas[int(np.argmin(distancias))]
+enviar_a_arduino(arduino, k)      # "1\n" or "0\n"</code></pre>
+  <figure>
+    <img src="../img/cvs-hu-shapes-conveyor.png" width="968" height="728" alt="Four frames of the sorter: a star and a triangle accepted with 1, a round blob marked Deforme with 0, and a bolt outside the belt area that is ignored.">
+    <figcaption>Offline run on still frames: star and triangle accepted (1), a round blob rejected (Deforme, 0), a bolt outside the belt area ignored.</figcaption>
+  </figure>
+
+  <h3>Exam: every shape in a photo</h3>
+  <p><code>classify_photo.py</code> applies the same steps to a still photo: label all the objects, crop each one, compute its Hu vector and name it after the closest class. The result is drawn on the photo.</p>
+
+  <h2>Results</h2>
+  <p>The live setup (camera, belt and Arduino) was not available, so the sorter was tested offline on still frames and the serial output with a stub port. The exam photos were used to measure accuracy: 7 photos, 34 shapes (one bent piece in photo 8 has no clean outline and was left out).</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Version</th><th>Reference vectors</th><th>Correct</th></tr>
+      <tr><td><code>exame1.py</code> (course script)</td><td>values typed into the script</td><td>0 / 34</td></tr>
+      <tr><td><code>Examen_2.py</code> (course script)</td><td>taken from photo 5</td><td>22 / 34 (17 / 29 without photo 5)</td></tr>
+      <tr><td><code>classify_photo.py</code> (fixed)</td><td>mean of the 24 conveyor templates</td><td><b>30 / 34</b></td></tr>
+    </table>
+  </div>
+  <p>With the fixed features, the four errors are three stars named as crosses and one cross named as a triangle. Classifying each template with the means of the other 23 (leave-one-out) gets 22 of 24 right. Fed the 25 capture images as frames, the course version of the sorter called all 22 that fall inside the belt area deformed, valid shapes included, because its features no longer matched its own reference file.</p>
+  <div class="gallery natural">
+    <figure>
+      <img src="../img/cvs-hu-shapes-photo2.jpg" width="800" height="600" alt="Exam photo 2 classified: the star in the middle is labelled Cruz, the other four are right.">
+      <figcaption>Photo 2: the star is taken for a cross.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/cvs-hu-shapes-photo8.jpg" width="800" height="600" alt="Exam photo 8 classified: the cross is labelled Triangulo and a bent piece is labelled Rayo.">
+      <figcaption>Photo 8: the cross is missed; the bent piece (top left) was excluded.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Bugs found and fixed</h3>
+  <ul>
+    <li>Typos in the Hu formulas, different in each script: <i>μ<sub>12</sub></i> used <i>m<sub>01</sub></i> instead of <i>m<sub>10</sub></i>; <i>H<sub>4</sub></i> and <i>H<sub>7</sub></i> used <i>η<sub>30</sub></i> where <i>η<sub>03</sub></i> belongs; <i>H<sub>7</sub></i> had (3η<sub>30</sub>+η<sub>12</sub>)² instead of 3(η<sub>30</sub>+η<sub>12</sub>)². The corrected module matches <code>cv2.HuMoments</code> to 1e-10.</li>
+    <li>The centroid was truncated to an integer before computing the central moments, which spoils the third-order moments.</li>
+    <li>Reference values were pasted by hand into CSV files and into the exam script, computed with different versions of the formulas. One capture script, as saved, does not run (an unfinished line); it also wrote a template file on every frame, which is how one cross template was overwritten.</li>
+    <li>Absolute paths, fixed COM port and camera index, and a pixel-by-pixel Python loop to isolate the largest object.</li>
+  </ul>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Scale each invariant before the distance. Symmetric shapes (square, cross, star) have higher-order invariants close to zero, so their logarithms are large and noisy and dominate the Euclidean distance. A quick test dividing each component by its standard deviation over the templates gave 33 / 34 on the photos and 24 / 24 leave-one-out.</li>
+      <li>Set the rejection distance per class from the spread of its templates instead of one global value.</li>
+      <li>Capture more templates under the same light as the real use, and keep the capture script from writing files inside the loop.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of my course scripts. The 24 templates and the 7 exam photos are included, so everything except the live belt runs without hardware.</p>
+  <ul class="files">
+    <li><a href="../code/cvs-hu-shapes/hu_features.py">hu_features.py</a> · segmentation and Hu moments (shared)</li>
+    <li><a href="../code/cvs-hu-shapes/build_reference.py">build_reference.py</a> · templates → hu_reference.csv</li>
+    <li><a href="../code/cvs-hu-shapes/classify_photo.py">classify_photo.py</a> · exam: every shape in a photo</li>
+    <li><a href="../code/cvs-hu-shapes/conveyor_sorter.py">conveyor_sorter.py</a> · live camera → Arduino</li>
+    <li><a href="../code/cvs-hu-shapes/evaluate_exam.py">evaluate_exam.py</a> · accuracy on the exam photos (added for this page)</li>
+    <li><a href="../code/cvs-hu-shapes/hu_reference.csv">hu_reference.csv</a> · reference table; the folders templates/ (24 PNG) and samples/ (7 exam photos) sit next to it</li>
+    <li><a href="../code/cvs-hu-shapes/README.md">README.md</a> · how to run, fixes, results</li>
+  </ul>
+  <details class="code"><summary>hu_features.py <span>· 180 lines</span></summary><pre><code>"""
+hu_features.py - shared image-processing steps for the Hu-moment shape recognizer.
+
+What it does
+    Binarizes a grayscale frame, separates the objects with connected-component
+    labelling, and computes the 7 Hu invariant moments of an object from its raw
+    spatial moments m_pq -&gt; central moments u_pq -&gt; normalized moments eta_pq,
+    written out by hand (no cv2.moments). The 7 values are compressed with
+    |log|H|| so they have similar ranges before comparing them with a Euclidean
+    distance.
+
+Used by
+    build_reference.py, classify_photo.py and conveyor_sorter.py.
+
+Origin
+    The moment formulas are the ones from the course scripts (prueba 2.py,
+    P2V1Arduino.py, exame1.py), collected in one place and corrected:
+      * u_12 used m_01 instead of m_10 in its last term,
+      * Hu[3] used eta30 instead of eta03,
+      * Hu[6] used eta30 instead of eta03 and (3*eta30+eta12)**2 instead of
+        3*(eta30+eta12)**2,
+      * the centroid was truncated with int(), which spoils the 3rd-order
+        central moments; it is now kept as a float (as in exame1.py).
+    The result matches cv2.HuMoments to floating-point precision (checked with
+    `python hu_features.py --selftest`).
+"""
+import math
+import sys
+from collections import Counter
+
+import cv2
+import numpy as np
+from skimage.measure import label
+
+p_0 = 0; q_0 = 0; p_1 = 1; q_1 = 1; p_2 = 2; q_2 = 2; p_3 = 3; q_3 = 3
+
+
+def binarizar(imagen, T=180, iteraciones_erosion=2):
+    """BGR image -&gt; binary image (0/255) of the bright objects, eroded with a 3x3 mask."""
+    BW_image = cv2.cvtColor(imagen, cv2.COLOR_BGR2GRAY)
+    _, bin_image = cv2.threshold(BW_image, T, 255, cv2.THRESH_BINARY)
+    mascara = np.ones((3, 3), np.uint8)
+    if iteraciones_erosion &gt; 0:
+        bin_image = cv2.erode(bin_image, mascara, iterations=iteraciones_erosion)
+    return bin_image
+
+
+def objeto_mas_grande(bin_image):
+    """Keep only the largest connected object (4-connectivity). Returns a 0/255 image or None."""
+    label_img = label(bin_image, connectivity=1)
+    if label_img.max() == 0:
+        return None
+    # Same idea as the original Counter over all labels, done with NumPy
+    elementos = label_img[label_img != 0]
+    n, _ = Counter(elementos.tolist()).most_common(1)[0]
+    return np.where(label_img == n, 255, 0).astype(np.uint8)
+
+
+def separar_objetos(bin_image, area_minima=0):
+    """Return a list of (cropped boolean mask, min_f, max_f, min_c, max_c), one per object."""
+    label_img = label(bin_image, connectivity=1)
+    objetos = []
+    for i in range(1, label_img.max() + 1):
+        objeto = (label_img == i)
+        f, c = np.nonzero(objeto)
+        if len(f) &lt;= area_minima:
+            continue
+        min_f, max_f = f.min(), f.max() + 1
+        min_c, max_c = c.min(), c.max() + 1
+        objetos.append((objeto[min_f:max_f, min_c:max_c], min_f, max_f, min_c, max_c))
+    return objetos
+
+
+def momentos_hu(objeto):
+    """7 Hu moments (log-scaled) of a binary object (bool or 0/255 array).
+
+    Returns (Hu, (X_barra, Y_barra)) with the centroid in the object's own
+    pixel coordinates (1-based, like the original meshgrid).
+    """
+    objeto = (np.asarray(objeto) &gt; 0).astype(np.float64)   # 0/1 image
+    fil, col = objeto.shape
+    [xp, yp] = np.meshgrid(np.arange(1, col + 1, dtype=np.float64),
+                           np.arange(1, fil + 1, dtype=np.float64))
+
+    # Raw (spatial) moments m_pq = sum x^p y^q I(x, y)
+    m_00 = np.sum((xp**p_0) * (yp**q_0) * objeto)
+    m_01 = np.sum((xp**p_0) * (yp**q_1) * objeto)
+    m_10 = np.sum((xp**p_1) * (yp**q_0) * objeto)
+    m_11 = np.sum((xp**p_1) * (yp**q_1) * objeto)
+    m_20 = np.sum((xp**p_2) * (yp**q_0) * objeto)
+    m_02 = np.sum((xp**p_0) * (yp**q_2) * objeto)
+    m_12 = np.sum((xp**p_1) * (yp**q_2) * objeto)
+    m_21 = np.sum((xp**p_2) * (yp**q_1) * objeto)
+    m_30 = np.sum((xp**p_3) * (yp**q_0) * objeto)
+    m_03 = np.sum((xp**p_0) * (yp**q_3) * objeto)
+
+    if m_00 == 0:
+        return None, None
+
+    # Centroid (kept as float)
+    X_barra = m_10 / m_00
+    Y_barra = m_01 / m_00
+
+    # Central moments (translation invariant)
+    u_11 = m_11 - Y_barra * m_10
+    u_20 = m_20 - (m_10**2) / m_00
+    u_02 = m_02 - (m_01**2) / m_00
+    u_30 = m_30 - 3 * X_barra * m_20 + 2 * (X_barra**2) * m_10
+    u_03 = m_03 - 3 * Y_barra * m_02 + 2 * (Y_barra**2) * m_01
+    u_12 = m_12 - 2 * Y_barra * m_11 - X_barra * m_02 + 2 * (Y_barra**2) * m_10
+    u_21 = m_21 - 2 * X_barra * m_11 - Y_barra * m_20 + 2 * (X_barra**2) * m_01
+
+    # Normalized central moments (scale invariant): eta_pq = u_pq / m_00^(1+(p+q)/2)
+    eta20 = u_20 / m_00**2
+    eta02 = u_02 / m_00**2
+    eta11 = u_11 / m_00**2
+    eta30 = u_30 / m_00**2.5
+    eta03 = u_03 / m_00**2.5
+    eta21 = u_21 / m_00**2.5
+    eta12 = u_12 / m_00**2.5
+
+    # The 7 Hu invariants (rotation invariant)
+    Hu = np.zeros(7)
+    Hu[0] = eta20 + eta02
+    Hu[1] = (eta20 - eta02)**2 + 4 * (eta11**2)
+    Hu[2] = (eta30 - 3 * eta12)**2 + (3 * eta21 - eta03)**2
+    Hu[3] = (eta30 + eta12)**2 + (eta21 + eta03)**2
+    Hu[4] = ((eta30 - 3 * eta12) * (eta30 + eta12) *
+             ((eta30 + eta12)**2 - 3 * (eta21 + eta03)**2) +
+             (3 * eta21 - eta03) * (eta21 + eta03) *
+             (3 * (eta30 + eta12)**2 - (eta21 + eta03)**2))
+    Hu[5] = ((eta20 - eta02) * ((eta30 + eta12)**2 - (eta21 + eta03)**2) +
+             4 * eta11 * (eta30 + eta12) * (eta21 + eta03))
+    Hu[6] = ((3 * eta21 - eta03) * (eta30 + eta12) *
+             ((eta30 + eta12)**2 - 3 * (eta21 + eta03)**2) -
+             (eta30 - 3 * eta12) * (eta21 + eta03) *
+             (3 * (eta30 + eta12)**2 - (eta21 + eta03)**2))
+
+    # Log scale: |log|H||  (a value of exactly 0 is left at 0)
+    for j in range(7):
+        if Hu[j] != 0:
+            Hu[j] = abs(math.log(abs(Hu[j])))
+    return Hu, (X_barra, Y_barra)
+
+
+def cargar_referencia(ruta_csv):
+    """Read the reference CSV written by build_reference.py.
+
+    Returns (etiquetas, promedios): one mean Hu vector per class, like
+    np.mean(..., axis=0) per class in P2V1Arduino.py.
+    """
+    filas = np.genfromtxt(ruta_csv, delimiter=',', dtype=None, encoding='utf-8', names=True)
+    clases = [str(c) for c in filas['clase']]
+    H = np.column_stack([filas[f'hu{i}'] for i in range(1, 8)]).astype(float)
+    etiquetas = sorted(set(clases), key=clases.index)
+    promedios = np.vstack([H[[c == e for c in clases]].mean(axis=0) for e in etiquetas])
+    return etiquetas, promedios
+
+
+def _selftest():
+    """Compare momentos_hu() with cv2.HuMoments on random rotated/scaled shapes."""
+    rng = np.random.default_rng(0)
+    peor = 0.0
+    for k in range(50):
+        img = np.zeros((300, 300), np.uint8)
+        pts = (rng.random((rng.integers(3, 9), 2)) * 200 + 50).astype(np.int32)
+        cv2.fillPoly(img, [cv2.convexHull(pts)], 255)
+        cv2.circle(img, tuple(int(v) for v in rng.integers(80, 220, 2)), int(rng.integers(10, 40)), 255, -1)
+        mio, _ = momentos_hu(img)
+        ref = cv2.HuMoments(cv2.moments(img, binaryImage=True)).ravel()
+        ref = np.array([abs(math.log(abs(h))) if h != 0 else 0 for h in ref])
+        peor = max(peor, np.max(np.abs(mio - ref) / np.maximum(1, np.abs(ref))))
+    print(f"max relative difference vs cv2.HuMoments over 50 shapes: {peor:.2e}")
+    return peor
+
+
+if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(0 if _selftest() &lt; 1e-6 else 1)
+    print(__doc__)</code></pre></details>
+  <details class="code"><summary>build_reference.py <span>· 77 lines</span></summary><pre><code>"""
+build_reference.py - build the Hu-moment reference table from template images.
+
+What it does
+    For every image in the templates folder (one white shape on black, named
+    &lt;class&gt;_&lt;n&gt;.png, e.g. cruz_2.png, Triangulo_3.png) it isolates the largest
+    object, computes its 7 log-scaled Hu moments and writes one row per image
+    to a CSV: clase, archivo, hu1..hu7. The classifiers average the rows of
+    each class to get one reference vector per shape.
+
+    This replaces the manual step of the original workflow, where prueba 2.py
+    printed the Hu vector of one image at a time and the values were pasted
+    into hu_m.csv.
+
+How to run
+    python build_reference.py                      # templates/ -&gt; hu_reference.csv
+    python build_reference.py --templates DIR --out FILE.csv
+
+Inputs
+    templates/*.png : 480x640 silhouettes captured with the conveyor camera
+                      (24 images, 5 classes; see README.md).
+"""
+import argparse
+import csv
+import glob
+import os
+import re
+
+import cv2
+import numpy as np
+
+from hu_features import binarizar, objeto_mas_grande, momentos_hu
+
+
+def clase_desde_nombre(ruta):
+    """'Triangulo_3.png' -&gt; 'triangulo', 'cruz_1.png' -&gt; 'cruz'."""
+    nombre = os.path.splitext(os.path.basename(ruta))[0]
+    return re.sub(r'[_\s]*\d+$', '', nombre).lower()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--templates', default=os.path.join(os.path.dirname(__file__), 'templates'))
+    ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), 'hu_reference.csv'))
+    ap.add_argument('--T', type=int, default=180, help='binarization threshold (default 180)')
+    a = ap.parse_args()
+
+    rutas = sorted(glob.glob(os.path.join(a.templates, '*.png')) + glob.glob(os.path.join(a.templates, '*.jpg')))
+    if not rutas:
+        raise SystemExit(f'No images found in {a.templates}')
+
+    filas = []
+    for ruta in rutas:
+        imagen = cv2.imread(ruta)
+        bin_image = binarizar(imagen, a.T, iteraciones_erosion=0)   # templates are already clean
+        Objeto_aislado = objeto_mas_grande(bin_image)
+        if Objeto_aislado is None:
+            print(f'  skipped (no object): {ruta}')
+            continue
+        Hu, _ = momentos_hu(Objeto_aislado)
+        filas.append([clase_desde_nombre(ruta), os.path.basename(ruta)] + [f'{h:.6f}' for h in Hu])
+        print(f'{os.path.basename(ruta):18s} ' + ' '.join(f'{h:7.3f}' for h in Hu))
+
+    with open(a.out, 'w', newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        w.writerow(['clase', 'archivo'] + [f'hu{i}' for i in range(1, 8)])
+        w.writerows(filas)
+
+    clases = sorted(set(r[0] for r in filas))
+    print(f'\n{len(filas)} templates, {len(clases)} classes -&gt; {a.out}')
+    for c in clases:
+        H = np.array([[float(v) for v in r[2:]] for r in filas if r[0] == c])
+        print(f'  {c:10s} n={len(H)}  mean = ' + ' '.join(f'{v:6.2f}' for v in H.mean(axis=0)))
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+  <details class="code"><summary>classify_photo.py <span>· 96 lines</span></summary><pre><code>"""
+classify_photo.py - recognise every shape in a still photo with Hu moments (practical exam).
+
+What it does
+    1. grayscale -&gt; fixed threshold (T=180) -&gt; 2 erosions with a 3x3 mask,
+    2. labels the objects (4-connectivity) and crops each one,
+    3. computes the 7 log-scaled Hu moments of each crop (hu_features.py),
+    4. assigns each object to the class whose reference vector is closest
+       (Euclidean distance), like exame1.py,
+    5. draws the box and the class name on the photo and saves it.
+
+How to run
+    python classify_photo.py samples/1.jpeg
+    python classify_photo.py samples/*.jpeg --out results/ --show
+    python classify_photo.py PHOTO --reference hu_reference.csv --T 180
+
+Inputs
+    A photo of white paper shapes on a dark background (samples/ has the 7 exam
+    photos, 1280x960) and hu_reference.csv from build_reference.py.
+Output
+    &lt;out&gt;/&lt;photo&gt;_labels.jpg with the result, and one line per object on the console.
+"""
+import argparse
+import glob
+import os
+
+import cv2
+import numpy as np
+
+from hu_features import binarizar, separar_objetos, momentos_hu, cargar_referencia
+
+NOMBRES = {'cruz': 'Cruz', 'cuadrado': 'Cuadrado', 'estrella': 'Estrella',
+           'rayo': 'Rayo', 'triangulo': 'Triangulo'}
+
+
+def clasificar_foto(imagen_color, etiquetas, momentos_referencia, T=180, area_minima=0):
+    """Return a list of dicts (box, class, distance, Hu) for each object in the photo."""
+    bin_img = binarizar(imagen_color, T, iteraciones_erosion=2)
+    resultados = []
+    for objeto_bin, min_f, max_f, min_c, max_c in separar_objetos(bin_img, area_minima):
+        Hu, _ = momentos_hu(objeto_bin)
+        distancias = np.linalg.norm(momentos_referencia - Hu, axis=1)
+        k = int(np.argmin(distancias))
+        resultados.append({'caja': (min_c, min_f, max_c, max_f), 'clase': etiquetas[k],
+                           'distancia': float(distancias[k]), 'Hu': Hu})
+    return resultados, bin_img
+
+
+def dibujar(imagen_color, resultados):
+    salida = imagen_color.copy()
+    for r in resultados:
+        x1, y1, x2, y2 = r['caja']
+        cv2.rectangle(salida, (x1 - 4, y1 - 4), (x2 + 4, y2 + 4), (0, 200, 255), 2)
+        texto = NOMBRES.get(r['clase'], r['clase'])
+        (tw, th), _ = cv2.getTextSize(texto, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+        y_t = max(y1 - 10, th + 6)
+        cv2.rectangle(salida, (x1 - 4, y_t - th - 6), (x1 - 4 + tw + 8, y_t + 4), (0, 200, 255), -1)
+        cv2.putText(salida, texto, (x1, y_t), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (40, 30, 30), 2, cv2.LINE_AA)
+    return salida
+
+
+def main():
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('photos', nargs='+', help='image file(s) or glob(s)')
+    ap.add_argument('--reference', default=os.path.join(aqui, 'hu_reference.csv'))
+    ap.add_argument('--T', type=int, default=180, help='binarization threshold (default 180)')
+    ap.add_argument('--out', default=os.path.join(aqui, 'results'))
+    ap.add_argument('--show', action='store_true', help='also open a window per photo')
+    a = ap.parse_args()
+
+    etiquetas, momentos_referencia = cargar_referencia(a.reference)
+    rutas = [r for p in a.photos for r in (sorted(glob.glob(p)) or [p])]
+    os.makedirs(a.out, exist_ok=True)
+
+    for ruta in rutas:
+        imagen_color = cv2.imread(ruta)
+        if imagen_color is None:
+            print(f'Could not read {ruta}')
+            continue
+        resultados, _ = clasificar_foto(imagen_color, etiquetas, momentos_referencia, a.T)
+        print(f'{os.path.basename(ruta)}: {len(resultados)} objects')
+        for i, r in enumerate(resultados, 1):
+            print(f'  object {i}: {NOMBRES.get(r["clase"], r["clase"]):10s} distance {r["distancia"]:.2f}  box {r["caja"]}')
+        salida = dibujar(imagen_color, resultados)
+        nombre = os.path.splitext(os.path.basename(ruta))[0]
+        cv2.imwrite(os.path.join(a.out, f'{nombre}_labels.jpg'), salida)
+        if a.show:
+            cv2.imshow(nombre, salida)
+    if a.show:
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+  <details class="code"><summary>conveyor_sorter.py <span>· 209 lines</span></summary><pre><code>"""
+conveyor_sorter.py - live shape inspection for a conveyor belt (camera -&gt; Hu moments -&gt; Arduino).
+
+What it does
+    Every frame from the camera above the belt is binarized (T=200), eroded,
+    and the largest object is kept. If its centroid is inside the belt area
+    (150 &lt; X &lt; 390, 68 &lt; Y &lt; 450 px in a 640x480 frame) the 7 log-scaled Hu
+    moments are compared with the mean reference vector of each class
+    (hu_reference.csv). The closest class wins; if every class is farther than
+    the rejection distance u, the piece is reported as deformed ("Deforme").
+    Each frame the script sends one line to the Arduino:
+        1  -&gt; piece accepted / nothing to do
+        0  -&gt; deformed piece, remove it from the belt
+    It also shows the isolated object, its Sobel edges and the frame with the
+    centroid (red) and contour (green).
+
+How to run
+    python conveyor_sorter.py --camera 0                      # no Arduino: messages are only printed
+    python conveyor_sorter.py --camera 2 --port COM4          # original setup (USB camera 2, Arduino on COM4)
+    python conveyor_sorter.py --source templates/ --no-gui    # offline test on still images
+    python conveyor_sorter.py --source video.mp4 --save out/  # offline test on a recording
+    Press 's' in any window to stop.
+
+Inputs
+    --camera N / --source PATH   camera index, or a video file / image / folder of images
+    --port COMx --baud 115200    serial port of the Arduino (omit for a dry run)
+    --reference hu_reference.csv (build_reference.py), --T 200, --u 6.0
+
+Notes
+    Based on P2V1Arduino.py (June 2025). Fixed here: Hu-moment formula typos,
+    float centroid, COM port / camera / thresholds as arguments, frame size taken
+    from the camera, vectorised object isolation, and support for offline input.
+    The Arduino sketch that drives the belt was not in the project folder.
+"""
+import argparse
+import glob
+import os
+import sys
+import time
+
+import cv2
+import numpy as np
+
+from hu_features import binarizar, objeto_mas_grande, momentos_hu, cargar_referencia
+
+
+# ---------------------------------------------------------------- input / output
+class Fuente:
+    """Camera index, video file, single image or folder/glob of images, read like cv2.VideoCapture."""
+
+    def __init__(self, camera=None, source=None):
+        self.imagenes = None
+        if source is not None:
+            if os.path.isdir(source):
+                source = os.path.join(source, '*')
+            rutas = sorted(r for r in glob.glob(source) if r.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp')))
+            if rutas:
+                self.imagenes = rutas
+                self.i = 0
+                return
+            self.cap = cv2.VideoCapture(source)
+        else:
+            self.cap = cv2.VideoCapture(camera, cv2.CAP_DSHOW) if os.name == 'nt' else cv2.VideoCapture(camera)
+
+    def isOpened(self):
+        return self.imagenes is not None or self.cap.isOpened()
+
+    def read(self):
+        if self.imagenes is not None:
+            if self.i &gt;= len(self.imagenes):
+                return False, None
+            img = cv2.imread(self.imagenes[self.i])
+            self.nombre = os.path.basename(self.imagenes[self.i])
+            self.i += 1
+            return img is not None, img
+        return self.cap.read()
+
+    def release(self):
+        if self.imagenes is None:
+            self.cap.release()
+
+
+def abrir_serial(puerto, baudrate):
+    """Open the Arduino port, or return None for a dry run."""
+    if not puerto:
+        print('No --port given: dry run, the values are only printed.')
+        return None
+    import serial
+    try:
+        arduino = serial.Serial(puerto, baudrate, timeout=1)
+        time.sleep(2)                      # the Arduino resets when the port opens
+        arduino.reset_input_buffer()
+        print(f'Connected to Arduino on {puerto}.')
+        return arduino
+    except Exception as e:
+        print(f'Could not open {puerto}: {e}. Continuing as a dry run.')
+        return None
+
+
+def enviar_a_arduino(arduino, x):
+    mensaje = f"{x}\n"
+    if arduino:
+        try:
+            arduino.write(mensaje.encode('utf-8'))
+        except Exception as e:
+            print("Error sending data:", e)
+    return mensaje
+
+
+# ---------------------------------------------------------------- main loop
+def main():
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--camera', type=int, default=0, help='camera index (original setup used 2)')
+    ap.add_argument('--source', help='video file, image, folder or glob instead of a camera')
+    ap.add_argument('--port', help='serial port of the Arduino, e.g. COM4 or /dev/ttyACM0')
+    ap.add_argument('--baud', type=int, default=115200)
+    ap.add_argument('--reference', default=os.path.join(aqui, 'hu_reference.csv'))
+    ap.add_argument('--T', type=int, default=200, help='binarization threshold (default 200)')
+    ap.add_argument('--u', type=float, default=6.0,
+                    help='rejection distance: farther than this from every class -&gt; deformed (default 6.0)')
+    ap.add_argument('--no-gui', action='store_true', help='do not open windows')
+    ap.add_argument('--save', help='folder where the annotated frames are written')
+    ap.add_argument('--max-frames', type=int, default=0)
+    a = ap.parse_args()
+
+    etiquetas, momentos_referencia = cargar_referencia(a.reference)
+    print('Classes:', etiquetas)
+    arduino = abrir_serial(a.port, a.baud)
+
+    captura = Fuente(a.camera, a.source)
+    if not captura.isOpened():
+        print("Camera error.")
+        sys.exit(1)
+    if a.save:
+        os.makedirs(a.save, exist_ok=True)
+
+    p = 0.01          # half size of the centroid marker, as a fraction of the frame height
+    n_frame = 0
+    while True:
+        k = 1
+        ret, imagen = captura.read()
+        if not ret:
+            print("No more frames.")
+            break
+        fil, col = imagen.shape[:2]
+        # Belt area of the original 640x480 setup, scaled to the actual frame size
+        x_min, x_max = 150 * col / 640, 390 * col / 640
+        y_min, y_max = 68 * fil / 480, 450 * fil / 480
+
+        Img_erode = binarizar(imagen, a.T, iteraciones_erosion=2)
+        Objeto_aislado = objeto_mas_grande(Img_erode)
+        if Objeto_aislado is None:
+            Objeto_aislado = np.zeros((fil, col), np.uint8)
+
+        imagen_centro = imagen.copy()
+        sobel_x = cv2.Sobel(Objeto_aislado, cv2.CV_64F, 1, 0, ksize=5)
+        sobel_y = cv2.Sobel(Objeto_aislado, cv2.CV_64F, 0, 1, ksize=5)
+        norma = cv2.convertScaleAbs(cv2.magnitude(sobel_x, sobel_y))
+
+        nombre_clase = '-'
+        Hu, centro = momentos_hu(Objeto_aislado)
+        if Hu is not None:
+            X_barra, Y_barra = centro
+            if y_min &lt; Y_barra &lt; y_max and x_min &lt; X_barra &lt; x_max:
+                y1, y2 = max(int(Y_barra - p * fil), 0), int(Y_barra + p * fil)
+                x1, x2 = max(int(X_barra - p * fil), 0), int(X_barra + p * fil)
+                imagen_centro[y1:y2, x1:x2] = [0, 0, 255]
+
+                ys, xs = np.where(norma != 0)
+                validez = (ys &gt;= 1) &amp; (ys &lt; fil - 1) &amp; (xs &gt;= 1) &amp; (xs &lt; col - 1)
+                imagen_centro[ys[validez], xs[validez]] = [12, 190, 34]
+
+                distancias = np.linalg.norm(momentos_referencia - Hu, axis=1)
+                if np.all(distancias &gt; a.u):
+                    print(f"Deformed object (closest distance {distancias.min():.2f}). Remove it from the belt.")
+                    nombre_clase = "Deforme"
+                    k = 0
+                else:
+                    nombre_clase = etiquetas[int(np.argmin(distancias))]
+                    print(f"Object identified as: {nombre_clase} (distance {distancias.min():.2f})")
+            else:
+                print("Object out of range.")
+
+        mensaje = enviar_a_arduino(arduino, k)
+        cv2.putText(imagen_centro, f'{nombre_clase}  -&gt;  {mensaje.strip()}', (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 200, 255), 2, cv2.LINE_AA)
+
+        if a.save:
+            base = getattr(captura, 'nombre', f'frame_{n_frame:04d}.png')
+            cv2.imwrite(os.path.join(a.save, os.path.splitext(base)[0] + '_out.png'), imagen_centro)
+        if not a.no_gui:
+            cv2.imshow("Isolated object (largest)", Objeto_aislado)
+            cv2.imshow("Edges", norma)
+            cv2.imshow("Centroid", imagen_centro)
+            if cv2.waitKey(1) &amp; 0xFF == ord('s'):
+                break
+        n_frame += 1
+        if a.max_frames and n_frame &gt;= a.max_frames:
+            break
+
+    captura.release()
+    if arduino:
+        arduino.close()
+    cv2.destroyAllWindows()
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+  <details class="code"><summary>evaluate_exam.py <span>· 68 lines</span></summary><pre><code>"""
+evaluate_exam.py - score classify_photo.py on the 7 exam photos (added for the portfolio).
+
+What it does
+    Runs the same pipeline as classify_photo.py on samples/*.jpeg and compares
+    the predicted class of every object with a hand-made ground truth (objects
+    are listed in the order skimage's label() finds them: top to bottom).
+    Also prints the template leave-one-out accuracy.
+
+How to run
+    python evaluate_exam.py
+"""
+import glob
+import os
+
+import cv2
+import numpy as np
+
+from hu_features import binarizar, objeto_mas_grande, momentos_hu, cargar_referencia
+from classify_photo import clasificar_foto
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+
+# Ground truth per photo. None = a bent piece with no clean outline (excluded).
+VERDAD = {
+    '1': ['rayo', 'triangulo', 'cruz', 'estrella', 'cuadrado'],
+    '2': ['rayo', 'triangulo', 'estrella', 'cruz', 'cuadrado'],
+    '4': ['estrella', 'triangulo', 'rayo', 'cuadrado', 'cruz'],
+    '5': ['cruz', 'triangulo', 'cuadrado', 'estrella', 'rayo'],
+    '6': ['triangulo', 'cruz', 'estrella', 'cuadrado', 'rayo'],
+    '7': ['triangulo', 'estrella', 'rayo', 'cruz', 'cuadrado'],
+    '8': ['estrella', None, 'cruz', 'rayo', 'cuadrado'],
+}
+
+
+def main():
+    etiquetas, referencia = cargar_referencia(os.path.join(AQUI, 'hu_reference.csv'))
+    bien = total = 0
+    for n, verdad in VERDAD.items():
+        imagen = cv2.imread(os.path.join(AQUI, 'samples', f'{n}.jpeg'))
+        resultados, _ = clasificar_foto(imagen, etiquetas, referencia)
+        pred = [r['clase'] for r in resultados]
+        ok = [p == v for p, v in zip(pred, verdad) if v is not None]
+        bien += sum(ok)
+        total += len(ok)
+        errores = [f'{v}-&gt;{p}' for p, v in zip(pred, verdad) if v is not None and p != v]
+        print(f'photo {n}: {sum(ok)}/{len(ok)}  {", ".join(errores)}')
+    print(f'exam photos: {bien}/{total} correct ({100 * bien / total:.0f} %)')
+
+    # Leave-one-out on the templates: each template is classified with the
+    # class means computed from the other 23.
+    H, L = [], []
+    for ruta in sorted(glob.glob(os.path.join(AQUI, 'templates', '*.png'))):
+        h, _ = momentos_hu(objeto_mas_grande(binarizar(cv2.imread(ruta), 180, 0)))
+        H.append(h)
+        L.append(os.path.basename(ruta).split('_')[0].split('.')[0].lower())
+    H, L = np.array(H), np.array(L)
+    clases = sorted(set(L))
+    aciertos = 0
+    for i in range(len(H)):
+        resto = np.arange(len(H)) != i
+        medias = np.array([H[resto &amp; (L == c)].mean(axis=0) for c in clases])
+        aciertos += clases[int(np.argmin(np.linalg.norm(medias - H[i], axis=1)))] == L[i]
+    print(f'templates, leave-one-out: {aciertos}/{len(H)}')
+
+
+if __name__ == '__main__':
+    main()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

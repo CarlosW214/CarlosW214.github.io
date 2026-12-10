@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connected-component labelling by hand · Carlos Lerdo</title>
+<meta name="description" content="Two ways to number the regions of a binary image without a library: a raster scan with 4- or 8-connectivity and an equivalence table, and the iterative algorithm from Haralick and Shapiro.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>Connected-component labelling by hand</h1>
+  <p class="tagline">Two ways to number the regions of a binary image without a library: a raster scan with an equivalence table, and the iterative algorithm from Haralick &amp; Shapiro.</p>
+  <p class="meta"><span class="badge">Coursework</span> Mar 2025 · Computer Vision, UPIITA-IPN · Stack: Python, NumPy, Matplotlib (scikit-image only to check the result)</p>
+
+  <figure class="wide">
+    <img src="../img/cv-labeling-connectivity.png" width="1200" height="637" alt="Top row: a sunflower photo, its binary mask, and the regions labelled with 4- and 8-connectivity in random colours. Bottom row: the same four panels enlarged around the top of the flower, where many small fragments are separate regions with 4-connectivity and merge with 8-connectivity.">
+    <figcaption>The same mask labelled with 4- and 8-connectivity; the bottom row enlarges the red square.</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>112 / 67</b><span>regions with 4- / 8-connectivity</span></li>
+    <li><b>2</b><span>iterations to label the 8-coin mask</span></li>
+    <li><b>Identical</b><span>partition to scikit-image, every test</span></li>
+    <li><b>279 → 8</b><span>regions before / after the fix</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>In the other exercises of the course the objects are numbered with a library call (<code>bwlabel</code> in MATLAB, <code>skimage.measure.label</code> in Python). These two exercises do the labelling by hand. The first one compares 4-connectivity (a pixel touches its neighbours above, below, left and right) with 8-connectivity (diagonals too). The second one implements the iterative algorithm from Haralick &amp; Shapiro, <i>Computer and Robot Vision</i>, vol. 1, from the book's pseudocode. My course folder also has notes with the book's pseudocode for this algorithm and for its run-length version.</p>
+
+  <h2>My part</h2>
+  <p>Course exercises; the two notebooks are from my course folder.</p>
+
+  <h2>How it works</h2>
+  <h3>4- or 8-connectivity, in one scan plus a second pass</h3>
+  <p>The image is thresholded (dark pixels are 1) and scanned row by row. A 1-pixel takes the label of a labelled neighbour, or a new label if it has none. With 4-connectivity only the pixels above and to the left count; with 8-connectivity the diagonals count too. One scan is not enough: a U-shaped region starts as two separate labels that only meet at the bottom. So whenever two different labels meet at a pixel, they are written down as equivalent. A second pass gives every pixel the smallest label of its class and numbers the classes 1…N.</p>
+<pre><code>vecinos = [v for v in region if v &gt; 0]       # labelled 4- or 8-neighbours
+if vecinos:
+    mask[i, j] = max(vecinos)
+    for v in vecinos:                         # all these labels are one region
+        unir(padre, v, mask[i, j])
+else:
+    mask[i, j] = label                        # first pixel of a new region
+    padre.append(label)
+    label += 1</code></pre>
+  <p>On the sunflower, 8-connectivity joins many small fragments that only touch at a corner: 112 regions become 67.</p>
+
+  <h3>The iterative algorithm</h3>
+  <p>Haralick &amp; Shapiro's iterative method needs no equivalence table. Every 1-pixel starts with its own label. Then a top-down pass replaces each label by the smallest one among the pixel and its already-visited neighbours (the pixel to the left and the three above). A bottom-up pass, scanning right to left, does the same with the pixel to the right and the three below. The two passes repeat until nothing changes, and the surviving labels are renumbered 1…N.</p>
+<pre><code>VECINOS = {
+    "top-down": [(0, -1), (-1, -1), (-1, 0), (-1, 1)],    # left + row above
+    "bottom-up": [(0, 1), (1, -1), (1, 0), (1, 1)],       # right + row below
+}</code></pre>
+  <figure class="wide">
+    <img src="../img/cv-labeling-iterative.jpg" width="1200" height="409" alt="Three panels: a photo of eight euro coins, the binary mask with eight white discs, and the eight discs in different colours.">
+    <figcaption>The coin mask from the coin exercise, labelled by the iterative algorithm in 2 iterations.</figcaption>
+  </figure>
+
+  <h2>Results</h2>
+  <p>Both scripts check their output against <code>skimage.measure.label</code>. The check compares the partition itself (every region maps to exactly one region of the reference), not only the count. It was identical in every test:</p>
+  <ul>
+    <li><b>Sunflower</b> (200 × 200 px, threshold 160): 112 regions with 4-connectivity and 67 with 8-connectivity. The iterative algorithm also finds 67, in 4 iterations.</li>
+    <li><b>Coin mask</b> (1335 × 1300 px, threshold 230, 15 × 15 median filter): 8 regions in 2 iterations, 11.6 s in pure Python.</li>
+  </ul>
+  <p>The original notebooks did not get there. In the connectivity notebook a typo (<code>label=+1</code> instead of <code>label+=1</code>) reset the counter, and both masks shared it; with no equivalences, the result had 2 distinct labels with 4-connectivity and 1 with 8. In the iterative notebook both passes looked at the left pixel and the row above, so labels could never travel up or to the left. That algorithm finds 279 regions on the 8-coin mask and 194 on the sunflower. The notebook then took the largest label (654,425) as the number of objects, and the next cell crashed. The fixes follow the book's pseudocode; the full list is in the <a href="../code/cv-labeling/README.md">README</a>.</p>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Use the two-pass scan with the equivalence table for real work: it always takes exactly two passes, while the iterative method needs more passes on winding shapes.</li>
+      <li>Implement the run-length version from the same chapter, which works on runs of pixels instead of single pixels and should be much faster on large masks.</li>
+      <li>Move the loops to compiled code (Numba or C): pure Python takes seconds on a 1.7-megapixel image.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>Cleaned versions of the two notebooks. They need an input image: try <code>python iterative_labeling.py ../cv-coins/sample_coins.jpg -T 220</code>, or <code>--help</code> for the options.</p>
+  <ul class="files">
+    <li><a href="../code/cv-labeling/connectivity_4_vs_8.py">connectivity_4_vs_8.py</a> · 4- vs 8-connectivity with an equivalence table (from conectividad8.ipynb)</li>
+    <li><a href="../code/cv-labeling/iterative_labeling.py">iterative_labeling.py</a> · Haralick &amp; Shapiro iterative algorithm (from Pruebas.ipynb)</li>
+    <li><a href="../code/cv-labeling/README.md">README.md</a> · how to run, dependencies, fixes</li>
+  </ul>
+  <details class="code"><summary>connectivity_4_vs_8.py <span>· 169 lines</span></summary><pre><code>"""
+connectivity_4_vs_8.py - label the connected regions of a binary image by hand,
+with 4-connectivity and with 8-connectivity, and compare the two.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, February 2025 - Carlos Lerdo.
+  1. RGB -&gt; grayscale (own weighted-sum function), threshold T = 160 (dark = 1)
+  2. Raster scan: a 1-pixel takes the label of its labelled neighbours (4 or 8
+     neighbours; only those above and to the left are labelled yet), or a new
+     label if it has none
+  3. When two different labels meet at a pixel they are recorded as equivalent;
+     a second pass replaces every label by the smallest label of its class
+  4. The result is checked against skimage.measure.label
+
+Run:
+  python connectivity_4_vs_8.py girasol.jpeg               # figures go to ./results
+  python connectivity_4_vs_8.py girasol.jpeg --zoom 10 80 60   # plus an enlarged window
+Input:   any JPG/PNG; dark regions (below T) are the objects.
+Output:  results/connectivity_4_vs_8.png and the number of regions found.
+Needs:   numpy, matplotlib, scikit-image (only for the check), Pillow.
+"""
+import argparse
+import os
+
+import numpy as np
+from PIL import Image
+
+
+def img_a_gris(I):
+    """Grayscale (float, 0-255) with the luminance weights, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:
+        return img
+    fil, col = img.shape[:2]
+    img_gris = np.zeros([fil, col])
+    for i in range(fil):
+        for j in range(col):
+            img_gris[i, j] = 0.2989 * img[i, j, 0] + 0.5870 * img[i, j, 1] + 0.1140 * img[i, j, 2]
+    return img_gris
+
+
+def raiz(padre, a):
+    """Representative (smallest label) of the equivalence class of label a."""
+    while padre[a] != a:
+        padre[a] = padre[padre[a]]
+        a = padre[a]
+    return a
+
+
+def unir(padre, a, b):
+    """Record that labels a and b belong to the same region."""
+    ra, rb = raiz(padre, a), raiz(padre, b)
+    if ra != rb:
+        padre[max(ra, rb)] = min(ra, rb)
+
+
+def etiquetar(bw_img, conectividad):
+    """Two-pass labelling of a binary image. Returns (labels, number of regions)."""
+    fil, col = bw_img.shape
+    bw = np.pad(bw_img, 1)                # border of zeros: every pixel has 8 neighbours
+    mask = np.zeros(bw.shape, dtype=int)
+    padre = [0]                           # equivalence table: padre[label] -&gt; parent
+    label = 1
+
+    # First pass
+    for i in range(1, fil + 1):
+        for j in range(1, col + 1):
+            if bw[i, j] == 1:
+                # (the neighbours below and to the right are still 0 at this point)
+                if conectividad == 4:
+                    region = [mask[i - 1, j], mask[i + 1, j], mask[i, j - 1], mask[i, j + 1]]
+                else:
+                    region = [mask[i - 1, j - 1], mask[i - 1, j], mask[i - 1, j + 1],
+                              mask[i, j - 1], mask[i, j + 1],
+                              mask[i + 1, j - 1], mask[i + 1, j], mask[i + 1, j + 1]]
+                vecinos = [v for v in region if v &gt; 0]
+                if vecinos:
+                    mask[i, j] = max(vecinos)
+                    for v in vecinos:     # all these labels are the same region
+                        unir(padre, v, mask[i, j])
+                else:
+                    mask[i, j] = label
+                    padre.append(label)
+                    label += 1
+
+    # Second pass: one consecutive number per equivalence class
+    nuevo = {}
+    for i in range(1, fil + 1):
+        for j in range(1, col + 1):
+            if mask[i, j] &gt; 0:
+                r = raiz(padre, mask[i, j])
+                if r not in nuevo:
+                    nuevo[r] = len(nuevo) + 1
+                mask[i, j] = nuevo[r]
+    return mask[1:-1, 1:-1], len(nuevo)
+
+
+def colores_aleatorios(etiquetas, semilla=3):
+    """RGB image with one random colour per label (background black)."""
+    rng = np.random.default_rng(semilla)
+    paleta = rng.integers(60, 256, size=(etiquetas.max() + 1, 3))
+    paleta[0] = 0
+    return paleta[etiquetas].astype(np.uint8)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="4- vs 8-connectivity labelling, written by hand")
+    ap.add_argument("imagen", help="input image")
+    ap.add_argument("-T", type=float, default=160, help="threshold, 0-255 (default 160)")
+    ap.add_argument("--zoom", type=int, nargs=3, metavar=("Y", "X", "SIZE"),
+                    help="also show an enlarged SIZE x SIZE window at row Y, column X")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    args = ap.parse_args()
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    os.makedirs(args.out, exist_ok=True)
+
+    imagen = np.array(Image.open(args.imagen).convert("RGB"))
+    imagen_gris = img_a_gris(imagen)
+    fil, col = imagen_gris.shape
+
+    # Segmentation: dark pixels are the objects
+    bw_img = np.zeros(imagen_gris.shape)
+    for i in range(fil):
+        for j in range(col):
+            if imagen_gris[i, j] &gt;= args.T:
+                bw_img[i, j] = 0
+            else:
+                bw_img[i, j] = 1
+
+    mask_4, n_4 = etiquetar(bw_img, 4)
+    mask_8, n_8 = etiquetar(bw_img, 8)
+    print(f"4-connectivity: {n_4} regions")
+    print(f"8-connectivity: {n_8} regions")
+
+    # Check against scikit-image (same partition, not only the same count)
+    from skimage.measure import label
+    for nombre, mia, conn in (("4", mask_4, 1), ("8", mask_8, 2)):
+        ref = label(bw_img, connectivity=conn)
+        pares = set(zip(mia[bw_img == 1], ref[bw_img == 1]))
+        igual = ref.max() == mia.max() == len(pares)
+        print(f"  skimage, {nombre}-connectivity: {ref.max()} regions -&gt; "
+              f"{'identical partition' if igual else 'DIFFERENT'}")
+
+    filas = 2 if args.zoom else 1
+    fig, ax = plt.subplots(filas, 4, figsize=(16, 4.4 * filas), squeeze=False)
+    paneles = [(imagen, "Input"), (bw_img, f"Binary, T = {args.T:g}"),
+               (colores_aleatorios(mask_4), f"4-connectivity: {n_4} regions"),
+               (colores_aleatorios(mask_8), f"8-connectivity: {n_8} regions")]
+    for a, (im, t) in zip(ax[0], paneles):
+        a.imshow(im, cmap="gray", interpolation="nearest")
+        a.set_title(t)
+    if args.zoom:                         # same panels, enlarged around one area
+        y0, x0, lado = args.zoom
+        ventana = (slice(y0, y0 + lado), slice(x0, x0 + lado))
+        for a, (im, t) in zip(ax[1], paneles):
+            a.imshow(im[ventana], cmap="gray", interpolation="nearest")
+            a.set_title("zoom: " + t.split(":")[0].split(",")[0])
+        for a in ax[0]:
+            a.add_patch(plt.Rectangle((x0 - 0.5, y0 - 0.5), lado, lado, fill=False, ec="red", lw=1.5))
+    for a in ax.flat:
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "connectivity_4_vs_8.png"), dpi=100)
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+  <details class="code"><summary>iterative_labeling.py <span>· 181 lines</span></summary><pre><code>"""
+iterative_labeling.py - connected-component labelling with the iterative algorithm
+from Haralick &amp; Shapiro, "Computer and Robot Vision", vol. 1.
+
+Computer Vision (Vision Artificial), UPIITA-IPN, March 2025 - Carlos Lerdo.
+The algorithm, written from the book's pseudocode instead of calling a library:
+  1. Initialisation: every 1-pixel gets its own label (1, 2, 3, ...)
+  2. Top-down pass: each pixel takes the smallest label among itself and its
+     already-visited neighbours (left pixel and the three pixels above)
+  3. Bottom-up pass (right to left): the same with the right pixel and the three below
+  4. Repeat 2-3 until a full iteration changes nothing; then renumber 1..N
+Here it labels the coin mask of the coin exercise (grayscale, threshold, median
+filter) and the result is checked against skimage.measure.label.
+
+Run:
+  python iterative_labeling.py monedas.jpg                     # T = 230, k = 15
+  python iterative_labeling.py girasol.jpeg -T 160 -k 1        # no median filter
+Input:   any JPG/PNG; dark regions (below T) are the objects.
+Output:  results/iterative_labeling.png, number of regions and of iterations.
+Needs:   numpy, matplotlib, scikit-image (only for the check), Pillow.
+Pure Python loops: a 1.7-megapixel image takes one or two minutes.
+"""
+import argparse
+import os
+import time
+
+import numpy as np
+from PIL import Image
+
+
+def img_a_gris(I):
+    """Grayscale (float, 0-255) with the luminance weights, pixel by pixel."""
+    img = np.array(I, dtype=float)
+    if img.ndim == 2:
+        return img
+    fil, col = img.shape[:2]
+    img_gris = np.zeros([fil, col])
+    for i in range(fil):
+        for j in range(col):
+            img_gris[i, j] = 0.2989 * img[i, j, 0] + 0.5870 * img[i, j, 1] + 0.1140 * img[i, j, 2]
+    return img_gris
+
+
+def filtro_mediana(bw_img, k):
+    """k x k median filter (k odd); the border of width k//2 stays 0."""
+    fil, col = bw_img.shape
+    lim = k // 2
+    bw_img2 = np.zeros(bw_img.shape)
+    for i in range(lim, fil - lim):
+        for j in range(lim, col - lim):
+            bw_img2[i, j] = np.median(bw_img[i - lim:i + lim + 1, j - lim:j + lim + 1])
+    return bw_img2
+
+
+def new_label():
+    """Generator of new, unique labels."""
+    new_label.counter += 1
+    return new_label.counter
+
+
+new_label.counter = 0
+
+# Already-visited 8-neighbours in each direction of the scan
+VECINOS = {
+    "top-down": [(0, -1), (-1, -1), (-1, 0), (-1, 1)],    # left + row above
+    "bottom-up": [(0, 1), (1, -1), (1, 0), (1, 1)],       # right + row below
+}
+
+
+def neighbors(LABEL, i, j, direccion):
+    """Labels of the labelled neighbours of (i, j) already visited in this pass."""
+    nlines, npixels = LABEL.shape
+    neighbor_labels = set()
+    for di, dj in VECINOS[direccion]:
+        a, b = i + di, j + dj
+        if 0 &lt;= a &lt; nlines and 0 &lt;= b &lt; npixels and LABEL[a, b] &gt; 0:
+            neighbor_labels.add(LABEL[a, b])
+    return neighbor_labels
+
+
+def iterative_labeling(binary_image):
+    """Iterative labelling. Returns (labels 1..N, N, number of iterations)."""
+    nlines, npixels = binary_image.shape
+    LABEL = np.zeros(binary_image.shape, dtype=int)
+    new_label.counter = 0
+
+    # Step 1: initialisation, one label per 1-pixel
+    for i in range(nlines):
+        for j in range(npixels):
+            if binary_image[i, j] == 1:
+                LABEL[i, j] = new_label()
+
+    # Step 2: top-down followed by bottom-up passes until nothing changes
+    iteraciones = 0
+    change = True
+    while change:
+        change = False
+        iteraciones += 1
+
+        for i in range(nlines):                                   # top-down
+            for j in range(npixels):
+                if LABEL[i, j] &gt; 0:
+                    n_labels = neighbors(LABEL, i, j, "top-down")
+                    n_labels.add(LABEL[i, j])
+                    M = min(n_labels)
+                    if M &lt; LABEL[i, j]:
+                        LABEL[i, j] = M
+                        change = True
+
+        for i in range(nlines - 1, -1, -1):                       # bottom-up
+            for j in range(npixels - 1, -1, -1):
+                if LABEL[i, j] &gt; 0:
+                    n_labels = neighbors(LABEL, i, j, "bottom-up")
+                    n_labels.add(LABEL[i, j])
+                    M = min(n_labels)
+                    if M &lt; LABEL[i, j]:
+                        LABEL[i, j] = M
+                        change = True
+
+    # The surviving labels are not consecutive (e.g. 1, 5873, 40012...): renumber
+    valores, inversa = np.unique(LABEL, return_inverse=True)
+    LABEL = inversa.reshape(LABEL.shape)          # 0 stays 0 (it is the smallest value)
+    return LABEL, len(valores) - 1, iteraciones
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Haralick &amp; Shapiro iterative labelling")
+    ap.add_argument("imagen", help="input image")
+    ap.add_argument("-T", type=float, default=230, help="threshold, 0-255 (default 230)")
+    ap.add_argument("-k", type=int, default=15, help="median filter size, odd; 1 = none")
+    ap.add_argument("--out", default="results", help="folder for the figures")
+    args = ap.parse_args()
+
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    os.makedirs(args.out, exist_ok=True)
+
+    imagen = np.array(Image.open(args.imagen).convert("RGB"))
+    img_gris = img_a_gris(imagen)
+    fil, col = img_gris.shape
+
+    bw_img = np.zeros(img_gris.shape)
+    for i in range(fil):
+        for j in range(col):
+            if img_gris[i, j] &gt;= args.T:
+                bw_img[i, j] = 0
+            else:
+                bw_img[i, j] = 1
+    bw_img2 = filtro_mediana(bw_img, args.k) if args.k &gt; 1 else bw_img
+
+    t0 = time.time()
+    label_img, Objetos, iteraciones = iterative_labeling(bw_img2)
+    print(f"Iterative labelling: {Objetos} regions, {iteraciones} iterations "
+          f"(top-down + bottom-up), {time.time() - t0:.1f} s")
+
+    from skimage.measure import label
+    ref = label(bw_img2, connectivity=2)
+    pares = set(zip(label_img[bw_img2 == 1], ref[bw_img2 == 1]))
+    igual = ref.max() == Objetos == len(pares)
+    print(f"skimage.measure.label: {ref.max()} regions -&gt; "
+          f"{'identical partition' if igual else 'DIFFERENT'}")
+
+    rng = np.random.default_rng(3)
+    paleta = rng.integers(60, 256, size=(Objetos + 1, 3))
+    paleta[0] = 0
+    fig, ax = plt.subplots(1, 3, figsize=(15, 5 * fil / col + 0.7))
+    ax[0].imshow(imagen)
+    ax[0].set_title("Input")
+    ax[1].imshow(bw_img2, cmap="gray")
+    ax[1].set_title(f"Mask (T = {args.T:g}, median {args.k}x{args.k})")
+    ax[2].imshow(paleta[label_img].astype(np.uint8))
+    ax[2].set_title(f"{Objetos} regions after {iteraciones} iterations")
+    for a in ax:
+        a.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(args.out, "iterative_labeling.png"), dpi=100)
+
+
+if __name__ == "__main__":
+    main()</code></pre></details>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

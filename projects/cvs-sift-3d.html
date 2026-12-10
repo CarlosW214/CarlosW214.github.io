@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D reconstruction from photos · Carlos Lerdo</title>
+<meta name="description" content="51 phone photos of a figure turned into a 3D-printed model: SIFT features and matching in COLMAP, mesh cleanup in MeshLab and slicing in Cura.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../index.html">carlosw214<span>.github.io</span></a>
+    <nav>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#more">Boards</a>
+      <a href="../index.html#profile">Profile</a>
+      <a href="https://github.com/CarlosW214">GitHub ↗</a>
+      <a href="../index.html#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap narrow">
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+<article class="page">
+  <h1>3D reconstruction from photos</h1>
+  <p class="tagline">51 phone photos of a small figure turned into a 3D-printed copy: SIFT features and matching in COLMAP, mesh cleanup in MeshLab, slicing in Cura.</p>
+  <p class="meta"><span class="badge">Coursework</span> Jul 2025 · Computer Vision, UPIITA-IPN · Stack: COLMAP (SIFT), MeshLab, Ultimaker Cura, FDM 3D printing</p>
+
+  <figure>
+    <img src="../img/cvs-sift-3d-hero.jpg" width="1070" height="700" alt="Left: photo of a blue LEGO Batman figure on a dark cloth. Right: two views of the reconstructed coloured point cloud of the figure and part of the cloth under it.">
+    <figcaption>One of the input photos and two views of the point cloud reconstructed from all 51 (figures from our report).</figcaption>
+  </figure>
+
+  <ul class="stats">
+    <li><b>51</b><span>photos, 4,032 × 3,024 px</span></li>
+    <li><b>235,101</b><span>points in the cloud</span></li>
+    <li><b>3</b><span>tools: COLMAP → MeshLab → Cura</span></li>
+    <li><b>3</b><span>people in the team</span></li>
+  </ul>
+
+  <h2>Overview</h2>
+  <p>The course project was to rebuild a real object in 3D from ordinary photos and print it. We photographed a LEGO figure from many angles, let COLMAP find and match SIFT features between the photos to recover the camera positions and a point cloud, cleaned the resulting model in MeshLab and printed it. The project used existing tools; the work was in the capture, in running and inspecting each stage, and in cleaning the model so it could be printed.</p>
+
+  <h2>My part</h2>
+  <p>Team project with Braulio Farrera Rodríguez and Isaac Fiesco Padilla; we worked through the pipeline together and the three of us signed the report.</p>
+
+  <h2>How it works</h2>
+  <h3>Capture</h3>
+  <p>51 photos were taken with a phone at 4,032 × 3,024 px, from different angles around the figure. The light was the phone's flashlight, diffused to avoid strong reflections.</p>
+  <figure>
+    <img src="../img/cvs-sift-3d-photos.jpg" width="1000" height="1021" alt="Grid of sixteen thumbnails of the figure photographed from the front, sides and back, with file names IMG_7692 to IMG_7707.">
+    <figcaption>Part of the photo set.</figcaption>
+  </figure>
+
+  <h3>Features and matching (SIFT)</h3>
+  <p>COLMAP's feature extractor is SIFT: it looks for keypoints that stand out at several scales (extrema of a difference-of-Gaussians pyramid) and describes each one with a 128-value histogram of gradient orientations around it, so the same physical point can be recognised in another photo even if it appears rotated, larger or smaller. Feature matching then pairs the descriptors between photos, and the reconstruction uses those matches to estimate where each photo was taken and to triangulate the 3D points.</p>
+  <div class="gallery natural">
+    <figure>
+      <img src="../img/cvs-sift-3d-keypoints.jpg" width="600" height="793" alt="Photo of the figure covered with small red dots, densest on the textured cloth.">
+      <figcaption>Features found in one photo (red).</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/cvs-sift-3d-matches.jpg" width="700" height="911" alt="Two pairs of photos of the figure from nearby angles, with green lines joining matching points between the photos of each pair.">
+      <figcaption>Matches between pairs of photos (green lines).</figcaption>
+    </figure>
+  </div>
+
+  <h3>From points to a printable model</h3>
+  <p>The reconstruction gave a coloured cloud of 235,101 points. The figure is clearly recognisable, but the base and the background were reconstructed too, leaving floating "islands" of points around the object. In MeshLab we selected and deleted everything that belonged to the background and the base, then applied a Laplacian Smooth filter to reduce bumps and small cavities. The cleaned model was exported as STL, sliced in Cura and printed.</p>
+  <div class="gallery natural">
+    <figure>
+      <img src="../img/cvs-sift-3d-meshlab.jpg" width="800" height="580" alt="MeshLab window with the model of the figure, the unwanted parts selected in red.">
+      <figcaption>Selecting the unwanted geometry in MeshLab.</figcaption>
+    </figure>
+    <figure>
+      <img src="../img/cvs-sift-3d-cura.jpg" width="680" height="798" alt="Cura preview of the sliced model, shown in red, standing on the build plate.">
+      <figcaption>The cleaned model sliced in Cura.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Results</h2>
+  <p>The model was printed and resembles the original figure. The two problems we found, both described in the report:</p>
+  <ul>
+    <li><b>Background noise.</b> The background and the surface under the figure had different colours, and the base contrasted strongly with the background, so the software treated them as part of the object and gave them many points. These spurious points make it hard to separate the figure and, when meshing, can produce wrong faces, hollow volumes and floating pieces that would ruin a print, which is why the MeshLab cleanup was needed.</li>
+    <li><b>Thin details.</b> Fine parts such as the arms came out poorly defined in the printed model. We had prioritised covering the whole figure and took few photos aimed at those parts, so they had few matches and few points.</li>
+  </ul>
+
+  <div class="note">
+    <h3>What I would change</h3>
+    <ul>
+      <li>Shoot on a plain background with the same tone as the surface under the object, so the reconstruction concentrates on the figure.</li>
+      <li>Plan extra photos aimed at thin parts such as the arms, instead of only covering the object as a whole.</li>
+      <li>Keep the photos, the COLMAP project and the meshes with the report: they are not in my course folder, so the model cannot be rebuilt today.</li>
+    </ul>
+  </div>
+
+  <h2 id="code">Code</h2>
+  <p>There is no source code for this project: every step was done with COLMAP, MeshLab and Cura through their interfaces. The workflow is written down step by step in the README. The 51 photos and the intermediate files were not found, so the reconstruction could not be re-run for this page; the figures come from our report.</p>
+  <ul class="files">
+    <li><a href="../code/cvs-sift-3d/README.md">README.md</a> · workflow and tools from the report</li>
+  </ul>
+</article>
+
+<p class="back"><a href="../index.html#projects">← Back to projects</a></p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">© 2026 Carlos Lerdo</div>
+</footer>
+
+</body>
+</html>

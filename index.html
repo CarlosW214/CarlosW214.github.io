@@ -84,17 +84,29 @@
      ================================================================= -->
 <div class="section-head">
   <h2 id="projects">Projects</h2>
-  <p>Boards I designed, built and brought up, and the code that runs on them.</p>
+  <p>Boards I designed, built and brought up, plus signal-processing and computer-vision code from my coursework.</p>
 </div>
 
 <div class="projects-layout">
 
   <nav class="index" aria-label="Project index">
-    <div class="card-head"><span class="label">Index</span><span class="label count">3</span></div>
+    <div class="card-head"><span class="label">Index</span><span class="label count">12</span></div>
     <ol>
+      <li class="group">Hardware</li>
       <li><a href="#lamp"><strong>Surgical lamp</strong><span>3 PCBs, RS-485, Wi-Fi, battery backup</span></a></li>
       <li><a href="#line-follower"><strong>Line follower</strong><span>4-layer STM32F446 robot board</span></a></li>
+      <li class="group">Signal processing</li>
+      <li><a href="#dsp-biosignal-monitor"><strong>Real-time biosignal monitor</strong><span>Pan-Tompkins ECG, EMG &amp; EEG over serial</span></a></li>
+      <li><a href="#dsp-ecg-filter-bench"><strong>ECG filter bench</strong><span>7 filters vs 60 Hz hum, MATLAB → Python</span></a></li>
+      <li><a href="#dsp-biquad-filters"><strong>Biquad filter cascades</strong><span>ECG / EMG / EEG filters, checked against SciPy</span></a></li>
       <li><a href="#voice"><strong>Voice-command car</strong><span>FFT + neural net from scratch</span></a></li>
+      <li class="group">Computer vision</li>
+      <li><a href="#cvs-object-tracking"><strong>Pan-tilt object tracker</strong><span>Image moments → ESP32 servos</span></a></li>
+      <li><a href="#cvs-hu-shapes"><strong>Hu-moment shape sorter</strong><span>Conveyor inspection + exam photos</span></a></li>
+      <li><a href="#cv-segmentation"><strong>Segmentation by size</strong><span>Plate characters, breast mass</span></a></li>
+      <li><a href="#cv-coins"><strong>Coin centroids</strong><span>Image moments by hand</span></a></li>
+      <li><a href="#cv-labeling"><strong>Labelling by hand</strong><span>Raster scan + iterative</span></a></li>
+      <li><a href="#cvs-sift-3d"><strong>3D reconstruction</strong><span>SIFT + COLMAP → 3D print</span></a></li>
       <li class="more-link"><a href="#more"><strong>More boards ↓</strong><span>5 smaller designs</span></a></li>
     </ol>
   </nav>
@@ -134,6 +146,54 @@
       </div>
     </article>
 
+    <article class="project" id="dsp-biosignal-monitor">
+      <header><h3>Real-time biosignal monitor</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/dsp-biosignal-monitor-card.jpg" width="1280" height="720" alt="An ECG trace above its Pan-Tompkins integrator output, with a dashed threshold line and a dotted line at each detected beat.">
+        <div>
+          <h4>Live ECG, EMG and EEG processing over USB serial</h4>
+          <p>Python filters each sample from the board as it arrives, finds heartbeats with Pan-Tompkins and classifies muscle and brain activity from band energy, sending commands back to the board. On 30 minutes of annotated public ECG it found 2,277 of 2,278 beats with 2 false detections.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, SciPy, Matplotlib, pyserial, microcontroller</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/dsp-biosignal-monitor.html">Details →</a>
+            <a class="btn" href="projects/dsp-biosignal-monitor.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="dsp-ecg-filter-bench">
+      <header><h3>ECG filter bench</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/dsp-ecg-filter-bench-card.jpg" width="1280" height="720" alt="Two seconds of ECG with 60 Hz hum in grey and the same ECG after a Butterworth band-stop in blue.">
+        <div>
+          <h4>Removing 60 Hz hum from a real ECG with seven digital filters</h4>
+          <p>A PhysioNet ECG with synthetic mains hum, cleaned with moving-average, exponential, Butterworth, Chebyshev, windowed-FIR and biquad-notch filters and compared in numbers. The Butterworth band-stop leaves −66 dB of hum with the R peaks intact. MATLAB coursework, ported to Python.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, SciPy, Matplotlib (ported from MATLAB)</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/dsp-ecg-filter-bench.html">Details →</a>
+            <a class="btn" href="projects/dsp-ecg-filter-bench.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="dsp-biquad-filters">
+      <header><h3>Biquad filter cascades</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/dsp-biquad-filters-card.jpg" width="1280" height="720" alt="Gain curves of the ECG, EMG and EEG filter chains on a logarithmic frequency axis, with the narrow 60 Hz notch in the ECG and EMG chains.">
+        <div>
+          <h4>ECG, EMG and EEG filters as chains of second-order sections</h4>
+          <p>Filters written as biquad cascades and run one sample at a time, the way a microcontroller does: 0.99–100 Hz for ECG and 20–150 Hz for EMG, both with a −37 dB notch at 60 Hz, and 6–20 Hz for EEG. Checking them against SciPy found a sign-convention bug that made one filter unstable, an aliased test tone and a wrong sampling rate.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, SciPy, Matplotlib</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/dsp-biquad-filters.html">Details →</a>
+            <a class="btn" href="projects/dsp-biquad-filters.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
     <article class="project" id="voice">
       <header><h3>Voice-command car</h3><span class="badge">Coursework</span></header>
       <div class="body">
@@ -145,6 +205,101 @@
           <p class="buttons">
             <a class="btn primary" href="projects/voice.html">Details →</a>
             <!-- <a class="btn" href="REPO-URL">GitHub ↗</a> -->
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cvs-object-tracking">
+      <header><h3>Pan-tilt object tracker</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cvs-object-tracking-card.jpg" width="1280" height="720" alt="White ball on a desk with its outline in green and its centroid in red.">
+        <div>
+          <h4>Webcam tracking with image moments, driving a pan-tilt mount</h4>
+          <p>A webcam finds a bright ball with a Gaussian blur, a threshold and a morphological opening, computes its centroid from the raw image moments and sends it over serial to an ESP32 that moves two servos. The scripts were cleaned up and checked without hardware: on a synthetic sequence the centroid followed the known motion on all 60 frames.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, OpenCV, NumPy, scikit-image, pyserial, ESP32</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cvs-object-tracking.html">Details →</a>
+            <a class="btn" href="projects/cvs-object-tracking.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cvs-hu-shapes">
+      <header><h3>Hu-moment shape sorter</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cvs-hu-shapes-card.jpg" width="1280" height="720" alt="White paper shapes on dark fabric, each boxed and labelled with its class.">
+        <div>
+          <h4>Recognising five shapes with hand-written Hu invariants</h4>
+          <p>The seven Hu moment invariants, computed from scratch, classify paper shapes on a conveyor belt (deformed pieces are flagged to an Arduino) and in still exam photos. After fixing formula bugs and rebuilding the reference from 24 templates, 30 of 34 shapes in the exam photos are named correctly.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, OpenCV, NumPy, scikit-image, pyserial, Arduino</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cvs-hu-shapes.html">Details →</a>
+            <a class="btn" href="projects/cvs-hu-shapes.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cv-segmentation">
+      <header><h3>Plate characters &amp; mammogram mass</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cv-segmentation-card.jpg" width="1280" height="720" alt="Left: a licence plate photo with a box and a red centroid on each of its six characters. Right: close-up of a mammogram with a bright mass outlined in cyan.">
+        <div>
+          <h4>One segmentation pipeline for plate characters and a breast mass</h4>
+          <p>Threshold, median filter, labelling, then a rule on the size of each object's bounding box. On a licence plate it keeps the 6 characters out of 17 objects; on a mammogram, the bright mass out of 68. The centroid of each object comes from its image moments. Team assignment.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, scikit-image, Matplotlib</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cv-segmentation.html">Details →</a>
+            <a class="btn" href="projects/cv-segmentation.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cv-coins">
+      <header><h3>Coin centroids</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cv-coins-card.jpg" width="1280" height="720" alt="Left: white discs on black with a red cross at each centre. Right: eight euro coins with the same red crosses on their centroids.">
+        <div>
+          <h4>Finding coins and their centroids from image moments</h4>
+          <p>The grayscale conversion, threshold, median filter and image moments are written by hand, first in MATLAB and then in Python. The script finds every coin in a photo and marks its centre of gravity. On the course image it finds all 8 coins, with centroids within 0.1 px of scikit-image's. The MATLAB version was ported to Python to run it again.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, scikit-image, MATLAB</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cv-coins.html">Details →</a>
+            <a class="btn" href="projects/cv-coins.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cv-labeling">
+      <header><h3>Connected-component labelling</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cv-labeling-card.jpg" width="1280" height="720" alt="The same enlarged patch of a binary image labelled in random colours twice: 112 regions with 4-connectivity, 67 with 8-connectivity.">
+        <div>
+          <h4>Numbering the regions of a binary image without a library</h4>
+          <p>Two labelling algorithms written by hand: a raster scan with an equivalence table (4- or 8-connectivity), and Haralick &amp; Shapiro's iterative algorithm from the book's pseudocode. After fixing the bugs that split regions in the original notebooks, both give exactly the same regions as scikit-image on every test image.</p>
+          <dl class="stack"><dt>Stack</dt><dd>Python, NumPy, Matplotlib</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cv-labeling.html">Details →</a>
+            <a class="btn" href="projects/cv-labeling.html#code">Code ↗</a>
+          </p>
+        </div>
+      </div>
+    </article>
+
+    <article class="project" id="cvs-sift-3d">
+      <header><h3>3D reconstruction from photos</h3><span class="badge">Coursework</span></header>
+      <div class="body">
+        <img src="img/cvs-sift-3d-card.jpg" width="1280" height="720" alt="Photo of a LEGO figure next to its reconstructed coloured point cloud.">
+        <div>
+          <h4>From 51 phone photos to a 3D-printed copy</h4>
+          <p>Team project: SIFT features and matching in COLMAP rebuilt a small figure as a 235,101-point cloud, which was cleaned and smoothed in MeshLab, sliced in Cura and 3D-printed. The page covers what caused the background noise and the weak thin details, and what we would do differently.</p>
+          <dl class="stack"><dt>Stack</dt><dd>COLMAP (SIFT), MeshLab, Cura, 3D printing</dd></dl>
+          <p class="buttons">
+            <a class="btn primary" href="projects/cvs-sift-3d.html">Details →</a>
           </p>
         </div>
       </div>
